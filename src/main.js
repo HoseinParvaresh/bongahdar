@@ -1,21 +1,22 @@
 import './style.css';
 import { AudioFX } from './audio.js';
-import { state, initState, resetState, saveState, faNum, randInt, randFloat, pick } from './state.js';
+import { state, initState, resetState, saveState, faMillion, randInt, randFloat, pick } from './state.js';
 import { registerGameHooks } from './bargain.js';
 import {
   renderHUD,
   renderDesk,
   renderGarage,
   renderShop,
+  renderSettingsModal,
   renderWelcomeModal,
   renderNewspaperModal,
+  renderTutorialModal,
   renderContractModal,
   renderDayEndModal
 } from './ui.js';
 
 let activeScene = 'desk';
 let toastTimer = null;
-let adTimer = null;
 
 function showToast(msg) {
   const el = document.getElementById('toast');
@@ -31,7 +32,7 @@ function changeCash(delta) {
   if (box && delta !== 0) {
     const el = document.createElement('div');
     el.className = `cash-delta ${delta > 0 ? 'pos' : 'neg'}`;
-    el.textContent = `${delta > 0 ? '+' : '-'}${faNum(Math.abs(delta))} میلیون`;
+    el.textContent = `${delta > 0 ? '+' : '-'}${faMillion(Math.abs(delta))}`;
     box.appendChild(el);
     setTimeout(() => el.remove(), 1150);
   }
@@ -64,29 +65,6 @@ function triggerShake() {
   track.classList.add('shake-bar');
 }
 
-function runAdPreview(onReward) {
-  AudioFX.playSFX('click');
-  const modal = document.getElementById('modalAd');
-  const fill = document.getElementById('adProgressFill');
-  const status = document.getElementById('adStatusText');
-  fill.style.width = '0%';
-  status.textContent = 'در حال پخش پیش‌نمایش تبلیغ (۲ ثانیه)...';
-  modal.classList.add('open');
-
-  const start = Date.now();
-  const duration = 2000;
-  clearInterval(adTimer);
-  adTimer = setInterval(() => {
-    const elapsed = Date.now() - start;
-    fill.style.width = `${Math.min(100, (elapsed / duration) * 100)}%`;
-    if (elapsed >= duration) {
-      clearInterval(adTimer);
-      modal.classList.remove('open');
-      onReward();
-    }
-  }, 40);
-}
-
 function toggleMute() {
   state.audio.muted = !state.audio.muted;
   AudioFX.setMuted(state.audio.muted);
@@ -95,12 +73,20 @@ function toggleMute() {
   refreshHUD();
 }
 
+function openSettingsModal() {
+  renderSettingsModal({
+    onToggleMute: toggleMute,
+    onOpenTutorial: () => renderTutorialModal(),
+    onOpenReset: openResetModal
+  });
+}
+
 function refreshHUD() {
   renderHUD({
     activeScene,
     onSwitchScene: switchScene,
     onOpenNews: () => renderNewspaperModal(false),
-    onToggleMute: toggleMute
+    onOpenSettings: openSettingsModal
   });
 }
 
@@ -113,7 +99,7 @@ function switchScene(sceneName) {
   refreshHUD();
   if (sceneName === 'desk') renderDesk();
   if (sceneName === 'garage') renderGarage(() => switchScene('desk'));
-  if (sceneName === 'shop') renderShop({ onGoDesk: () => switchScene('desk'), onOpenReset: openResetModal });
+  if (sceneName === 'shop') renderShop({ onGoDesk: () => switchScene('desk'), onOpenSettings: openSettingsModal });
 }
 
 function openResetModal() {
@@ -124,9 +110,11 @@ function openResetModal() {
 function handleResetConfirmed() {
   AudioFX.playSFX('click');
   document.getElementById('modalConfirmReset').classList.remove('open');
+  document.getElementById('modalSettings').classList.remove('open');
   document.getElementById('modalDayEnd').classList.remove('open');
   document.getElementById('modalContract').classList.remove('open');
   document.getElementById('modalNewspaper').classList.remove('open');
+  document.getElementById('modalTutorial').classList.remove('open');
   resetState();
   activeScene = 'desk';
   document.querySelectorAll('.scene').forEach((sec) => sec.classList.toggle('active', sec.id === 'scene-desk'));
@@ -138,18 +126,28 @@ function renderAll() {
   refreshHUD();
   renderDesk();
   renderGarage(() => switchScene('desk'));
-  renderShop({ onGoDesk: () => switchScene('desk'), onOpenReset: openResetModal });
+  renderShop({ onGoDesk: () => switchScene('desk'), onOpenSettings: openSettingsModal });
+}
+
+function openMorningNewspaper() {
+  renderNewspaperModal(true, () => {
+    if (!state.tutorialDone) {
+      renderTutorialModal();
+    }
+  });
 }
 
 function startOnboardingFlow() {
+  document.body.dataset.state = 'title';
   renderWelcomeModal((chosenName) => {
     AudioFX.unlockAndStartBGM();
     state.shopName = chosenName;
     state.hasStarted = true;
     state.newspaperReadToday = false;
+    document.body.dataset.state = 'playing';
     saveState();
     renderAll();
-    renderNewspaperModal(true);
+    openMorningNewspaper();
   });
 }
 
@@ -161,14 +159,13 @@ registerGameHooks({
   showToast,
   spawnSparkles,
   triggerShake,
-  runAdPreview,
   openContractModal: renderContractModal,
   openDayEndModal: () => renderDayEndModal(handleResetConfirmed),
-  openNewspaperModal: (isMorning) => renderNewspaperModal(isMorning),
+  openNewspaperModal: (isMorning) => (isMorning ? openMorningNewspaper() : renderNewspaperModal(false)),
   renderAll,
   renderDesk,
   renderGarage: () => renderGarage(() => switchScene('desk')),
-  renderShop: () => renderShop({ onGoDesk: () => switchScene('desk'), onOpenReset: openResetModal }),
+  renderShop: () => renderShop({ onGoDesk: () => switchScene('desk'), onOpenSettings: openSettingsModal }),
   renderHUD: refreshHUD
 });
 
@@ -178,9 +175,15 @@ const unlockOnce = () => {
 };
 window.addEventListener('pointerdown', unlockOnce);
 
-document.getElementById('btnDismissRotate').onclick = () => {
-  document.getElementById('rotateOverlay').classList.add('force-hidden');
-};
+const settingsModalEl = document.getElementById('modalSettings');
+if (settingsModalEl) {
+  settingsModalEl.addEventListener('click', (e) => {
+    if (e.target === settingsModalEl) {
+      AudioFX.playSFX('click');
+      settingsModalEl.classList.remove('open');
+    }
+  });
+}
 
 document.getElementById('btnConfirmResetYes').onclick = handleResetConfirmed;
 document.getElementById('btnConfirmResetNo').onclick = () => {
@@ -188,12 +191,25 @@ document.getElementById('btnConfirmResetNo').onclick = () => {
   document.getElementById('modalConfirmReset').classList.remove('open');
 };
 
+const params = new URLSearchParams(window.location.search);
+if (params.get('autostart') === '1' && !state.hasStarted) {
+  state.shopName = state.shopName || 'اعتماد';
+  state.hasStarted = true;
+  state.newspaperReadToday = true;
+  state.tutorialDone = true;
+  saveState();
+}
+
 renderAll();
 
 if (!state.hasStarted) {
   startOnboardingFlow();
 } else if (state.dayEnded || state.gameOver) {
+  document.body.dataset.state = state.gameOver ? 'gameover' : 'playing';
   renderDayEndModal(handleResetConfirmed);
 } else if (!state.newspaperReadToday) {
-  renderNewspaperModal(true);
+  document.body.dataset.state = 'playing';
+  openMorningNewspaper();
+} else {
+  document.body.dataset.state = 'playing';
 }

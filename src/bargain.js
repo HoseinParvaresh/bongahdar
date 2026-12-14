@@ -1,15 +1,19 @@
 import { ARCHETYPES, SHOP_LEVELS, GARAGE_LEVELS, STAFF_UPGRADES, MARKET_NEWS, LOAN_AMOUNT, LOAN_REPAY } from './data.js';
+import { computeLoanInterest } from './logic.js';
 import { AudioFX } from './audio.js';
 import {
   state,
   saveState,
   faNum,
   faMillion,
+  pickDialogue,
   randInt,
   randFloat,
   pick,
   clamp,
   getCustomerCar,
+  getEngineTestCost,
+  getCalmTeaCost,
   getInspectCost,
   getWashCost,
   getRepairCost,
@@ -23,7 +27,6 @@ let hooks = {
   showToast: () => { },
   spawnSparkles: () => { },
   triggerShake: () => { },
-  runAdPreview: (cb) => cb(),
   openContractModal: () => { },
   openDayEndModal: () => { },
   openNewspaperModal: () => { },
@@ -44,6 +47,16 @@ export function testEngine() {
   const car = cust.carData;
   if (car.engineTested) return;
 
+  const cost = getEngineTestCost();
+  if (state.cash < cost) {
+    hooks.showToast('موجودی نقد برای تست استارت کافی نیست!');
+    return;
+  }
+
+  hooks.changeCash(-cost);
+  state.dayLog.extraSpent += cost;
+  state.stats.totalProfit -= cost;
+
   car.engineTested = true;
   const hasMechIssue = car.defects.some((d) => d.engineClue);
 
@@ -59,39 +72,32 @@ export function testEngine() {
   hooks.renderDesk();
 }
 
-export function inspectCurrentCar(freeViaAd) {
+export function inspectCurrentCar() {
   const cust = state.currentCustomer;
   if (!cust || cust.type !== 'sell' || cust.leftAngry) return;
   const car = cust.carData;
   if (car.inspected) return;
 
   const cost = getInspectCost(state);
-
-  const applyInspect = () => {
-    car.inspected = true;
-    car.defectsRevealed = true;
-    AudioFX.playSFX('paper');
-    hooks.showToast(
-      cust.lied
-        ? 'کلکش رو شد! دکمه «مچشو بگیر» فعال شد!'
-        : 'برگه کارشناسی رنگ و فنی آماده شد!'
-    );
-    saveState();
-    hooks.renderDesk();
-  };
-
-  if (freeViaAd) {
-    hooks.runAdPreview(applyInspect);
-  } else {
-    if (state.cash < cost) {
-      hooks.showToast('موجودی نقد برای کارشناسی کافی نیست!');
-      return;
-    }
-    hooks.changeCash(-cost);
-    state.dayLog.extraSpent += cost;
-    state.stats.totalProfit -= cost;
-    applyInspect();
+  if (state.cash < cost) {
+    hooks.showToast('موجودی نقد برای کارشناسی کافی نیست!');
+    return;
   }
+
+  hooks.changeCash(-cost);
+  state.dayLog.extraSpent += cost;
+  state.stats.totalProfit -= cost;
+
+  car.inspected = true;
+  car.defectsRevealed = true;
+  AudioFX.playSFX('paper');
+  hooks.showToast(
+    cust.lied
+      ? 'کلکش رو شد! دکمه «مچشو بگیر» فعال شد!'
+      : 'برگه کارشناسی رنگ و فنی آماده شد!'
+  );
+  saveState();
+  hooks.renderDesk();
 }
 
 export function confrontSeller() {
@@ -103,7 +109,7 @@ export function confrontSeller() {
   const arch = ARCHETYPES[cust.archetypeId];
   cust.confronted = true;
   cust.forcedMood = 'shocked';
-  cust.dialogue = pick(arch.dialogues.caught);
+  cust.dialogue = pickDialogue(arch.dialogues.caught, cust.dialogue);
 
   cust.secretLimit = Math.max(70, Math.min(Math.round(car.realValue * 0.96), Math.round(cust.secretLimit * 0.88)));
   const droppedOffer = Math.max(cust.secretLimit + 6, Math.round(cust.currentOffer * 0.80));
@@ -117,7 +123,7 @@ export function confrontSeller() {
   state.stats.liarsCaught = (state.stats.liarsCaught || 0) + 1;
 
   AudioFX.playSFX('stamp');
-  AudioFX.playVoice(cust.archetypeId, 'caught');
+  AudioFX.playVoice(cust, 'caught', cust.dialogue);
   hooks.showToast('مچشو گرفتی! قیمتش شکست و ۲ امتیاز اعتبار گرفتی!');
   saveState();
   hooks.renderHUD();
@@ -144,8 +150,8 @@ export function submitOffer() {
 
   if (cust.type === 'sell') {
     if (offer >= cust.secretLimit) {
-      cust.dialogue = pick(arch.dialogues.accept);
-      AudioFX.playVoice(cust.archetypeId, 'accept');
+      cust.dialogue = pickDialogue(arch.dialogues.accept, cust.dialogue);
+      AudioFX.playVoice(cust, 'accept', cust.dialogue);
       completeDeal(offer);
       return;
     }
@@ -164,23 +170,23 @@ export function submitOffer() {
     cust.currentOffer = Math.max(target, cust.currentOffer - step);
 
     if (cust.currentOffer <= offer) {
-      cust.dialogue = pick(arch.dialogues.accept);
-      AudioFX.playVoice(cust.archetypeId, 'accept');
+      cust.dialogue = pickDialogue(arch.dialogues.accept, cust.dialogue);
+      AudioFX.playVoice(cust, 'accept', cust.dialogue);
       completeDeal(offer);
       return;
     }
 
     cust.sliderMax = cust.currentOffer;
     cust.playerOffer = clamp(offer, cust.sliderMin, cust.sliderMax);
-    pickCounterDialogue(cust, arch, gapRatio);
+    const voiceMood = pickCounterDialogue(cust, arch, gapRatio);
     saveState();
     hooks.renderDesk();
-    if (gapRatio > 0.25) AudioFX.playVoice(cust.archetypeId, 'insult');
+    AudioFX.playVoice(cust, voiceMood, cust.dialogue);
     if (loss >= 20) hooks.triggerShake();
   } else {
     if (offer <= cust.secretLimit) {
-      cust.dialogue = pick(arch.dialogues.accept);
-      AudioFX.playVoice(cust.archetypeId, 'accept');
+      cust.dialogue = pickDialogue(arch.dialogues.accept, cust.dialogue);
+      AudioFX.playVoice(cust, 'accept', cust.dialogue);
       completeDeal(offer);
       return;
     }
@@ -199,36 +205,43 @@ export function submitOffer() {
     cust.currentOffer = Math.min(target, cust.currentOffer + step);
 
     if (cust.currentOffer >= offer) {
-      cust.dialogue = pick(arch.dialogues.accept);
-      AudioFX.playVoice(cust.archetypeId, 'accept');
+      cust.dialogue = pickDialogue(arch.dialogues.accept, cust.dialogue);
+      AudioFX.playVoice(cust, 'accept', cust.dialogue);
       completeDeal(offer);
       return;
     }
 
     cust.sliderMin = cust.currentOffer;
     cust.playerOffer = clamp(offer, cust.sliderMin, cust.sliderMax);
-    pickCounterDialogue(cust, arch, gapRatio);
+    const voiceMood = pickCounterDialogue(cust, arch, gapRatio);
     saveState();
     hooks.renderDesk();
-    if (gapRatio > 0.25) AudioFX.playVoice(cust.archetypeId, 'insult');
+    AudioFX.playVoice(cust, voiceMood, cust.dialogue);
     if (loss >= 20) hooks.triggerShake();
   }
 }
 
 function pickCounterDialogue(cust, arch, gapRatio) {
   const pct = (cust.patience / cust.maxPatience) * 100;
-  if (gapRatio > 0.25) cust.dialogue = pick(arch.dialogues.insult);
-  else if (pct < 38) cust.dialogue = pick(arch.dialogues.counterAnnoyed);
-  else cust.dialogue = pick(arch.dialogues.counterCalm);
+  if (gapRatio > 0.25) {
+    cust.dialogue = pickDialogue(arch.dialogues.insult, cust.dialogue);
+    return 'insult';
+  }
+  if (pct < 38) {
+    cust.dialogue = pickDialogue(arch.dialogues.counterAnnoyed, cust.dialogue);
+    return 'counterAnnoyed';
+  }
+  cust.dialogue = pickDialogue(arch.dialogues.counterCalm, cust.dialogue);
+  return 'counterCalm';
 }
 
 function handleWalkout(cust, arch) {
   cust.leftAngry = true;
-  cust.dialogue = pick(arch.dialogues.leave);
+  cust.dialogue = pickDialogue(arch.dialogues.leave, cust.dialogue);
   state.stats.walkouts += 1;
   state.reputation = clamp(state.reputation - 2, 0, 100);
   AudioFX.playSFX('walkout');
-  AudioFX.playVoice(cust.archetypeId, 'leave');
+  AudioFX.playVoice(cust, 'leave', cust.dialogue);
   saveState();
   hooks.renderHUD();
   hooks.renderDesk();
@@ -237,16 +250,29 @@ function handleWalkout(cust, arch) {
 export function calmWithTea() {
   const cust = state.currentCustomer;
   if (!cust || !cust.leftAngry || cust.calmedWithTea) return;
-  hooks.runAdPreview(() => {
-    cust.calmedWithTea = true;
-    cust.leftAngry = false;
-    cust.patience = Math.min(cust.maxPatience, 40);
-    cust.dialogue = 'دستت درد نکنه بابت چایی داش، یکم آروم شدم. بگو ببینم چند می‌گی؟';
-    AudioFX.playSFX('tea');
-    hooks.showToast('مشتری با چایی تازه آرام شد!');
-    saveState();
-    hooks.renderDesk();
-  });
+  const cost = getCalmTeaCost(state);
+  if (state.cash < cost) {
+    hooks.showToast(`برای پذیرایی چایی به ${faMillion(cost)} نیاز داری!`);
+    return;
+  }
+
+  hooks.changeCash(-cost);
+  state.dayLog.extraSpent += cost;
+  state.stats.totalProfit -= cost;
+
+  const arch = ARCHETYPES[cust.archetypeId];
+  cust.calmedWithTea = true;
+  cust.leftAngry = false;
+  cust.patience = Math.min(cust.maxPatience, 42);
+  cust.dialogue = arch?.dialogues?.teaCalmed
+    ? pickDialogue(arch.dialogues.teaCalmed, cust.dialogue)
+    : 'دستت درد نکنه بابت این چایی داغ، یکم آروم شدم. بگو ببینم چند می‌گی؟';
+
+  AudioFX.playSFX('tea');
+  AudioFX.playVoice(cust, 'tea', cust.dialogue);
+  hooks.showToast('مشتری با چایی تازه‌دم آرام شد!');
+  saveState();
+  hooks.renderDesk();
 }
 
 export function acceptCurrentOffer() {
@@ -256,7 +282,9 @@ export function acceptCurrentOffer() {
     hooks.showToast('پول نقد کافی برای قبول این قیمت نداری!');
     return;
   }
-  AudioFX.playVoice(cust.archetypeId, 'accept');
+  const arch = ARCHETYPES[cust.archetypeId];
+  cust.dialogue = pickDialogue(arch.dialogues.accept, cust.dialogue);
+  AudioFX.playVoice(cust, 'accept', cust.dialogue);
   completeDeal(cust.currentOffer);
 }
 
@@ -337,7 +365,7 @@ export function advanceToNextCustomer() {
   } else {
     state.currentCustomer = spawnCustomer(state);
     AudioFX.playSFX('bell');
-    AudioFX.playVoice(state.currentCustomer.archetypeId, 'greet');
+    AudioFX.playVoice(state.currentCustomer, 'greet', state.currentCustomer.dialogue);
     saveState();
     hooks.renderAll();
   }
@@ -349,12 +377,22 @@ function syncActiveBuyerValuation(car) {
   const oldReal = Math.max(1, cust._lastRealValue || car.realValue);
   recalcCarValues(car, state);
   const ratio = car.realValue / oldReal;
-  if (ratio > 1.01) {
-    cust.secretLimit = Math.round(cust.secretLimit * ratio);
-    cust.currentOffer = Math.round(cust.currentOffer * ratio);
+  const isNowMint = car.washed && car.defects.length === 0;
+  const mintBoost = isNowMint && !cust._mintBoosted && (cust.archetypeId === 'vip' || cust.archetypeId === 'youth') ? 1.08 : 1;
+  if (ratio > 1.01 || mintBoost > 1) {
+    const mult = ratio * mintBoost;
+    cust.secretLimit = Math.round(cust.secretLimit * mult);
+    cust.currentOffer = Math.round(cust.currentOffer * mult);
     cust.sliderMin = cust.currentOffer;
     cust.sliderMax = Math.round(Math.max(cust.currentOffer * 1.6, car.realValue * 1.55));
-    cust.playerOffer = clamp(Math.round(cust.playerOffer * ratio), cust.sliderMin, cust.sliderMax);
+    cust.playerOffer = clamp(Math.round(cust.playerOffer * mult), cust.sliderMin, cust.sliderMax);
+    if (isNowMint && !cust._mintBoosted) {
+      cust._mintBoosted = true;
+      const arch = ARCHETYPES[cust.archetypeId];
+      if (arch?.dialogues?.buyExcited) {
+        cust.dialogue = pickDialogue(arch.dialogues.buyExcited, cust.dialogue);
+      }
+    }
   }
   cust._lastRealValue = car.realValue;
 }
@@ -486,6 +524,7 @@ export function payLoan() {
   if (state.loanDebt <= 0 || state.cash < state.loanDebt) return;
   const amt = state.loanDebt;
   state.loanDebt = 0;
+  state.stats.totalProfit -= computeLoanInterest(LOAN_REPAY, LOAN_AMOUNT);
   hooks.changeCash(-amt);
   AudioFX.playSFX('cash');
   hooks.showToast('وام اضطراری کاملاً تسویه شد!');
@@ -499,7 +538,7 @@ export function takeEmergencyLoan() {
   state.loanDebt = LOAN_REPAY;
   hooks.changeCash(LOAN_AMOUNT);
   AudioFX.playSFX('cash');
-  hooks.showToast(`وام ${faNum(LOAN_AMOUNT)} میلیونی واریز شد!`);
+  hooks.showToast(`وام ${faMillion(LOAN_AMOUNT)} واریز شد!`);
   saveState();
   hooks.openDayEndModal();
   hooks.renderShop();
@@ -544,4 +583,28 @@ export function startNextDay() {
   saveState();
   hooks.renderAll();
   hooks.openNewspaperModal(true);
+}
+
+export function grantTestCash(amountInMillions) {
+  const amt = Math.max(0, Math.round(Number(amountInMillions) || 0));
+  if (!amt) return;
+  hooks.changeCash(amt);
+  AudioFX.playSFX('cash');
+  hooks.spawnSparkles();
+  hooks.showToast(`حالت تست: ${faMillion(amt)} به سرمایه اضافه شد!`);
+  saveState();
+  hooks.renderAll();
+}
+
+export function grantTestReputation(delta = 20) {
+  const prev = state.reputation;
+  state.reputation = clamp(state.reputation + delta, 0, 100);
+  AudioFX.playSFX('click');
+  hooks.showToast(
+    state.reputation > prev
+      ? `حالت تست: اعتبار بنگاه به ${faNum(state.reputation)} رسید!`
+      : 'اعتبار بنگاه در حداکثر (۱۰۰) است!'
+  );
+  saveState();
+  hooks.renderAll();
 }

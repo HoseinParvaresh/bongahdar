@@ -1,5 +1,6 @@
 import { Howl, Howler } from 'howler';
 import { ASSETS } from './data.js';
+import { VoiceSynth } from './voiceSynth.js';
 
 const SFX_NAMES = [
   'click', 'tick', 'stamp', 'cash', 'paper', 'bell',
@@ -9,7 +10,6 @@ const SFX_NAMES = [
 class AudioManager {
   constructor() {
     this.sfxMap = {};
-    this.voiceCache = {};
     this.bgm = null;
     this.muted = false;
     this.bgmVolume = 0.35;
@@ -29,6 +29,11 @@ class AudioManager {
       loop: true,
       volume: this.bgmVolume,
       html5: false,
+      onload: () => {
+        if (this.unlocked && !this.muted && this.bgmVolume > 0 && !this.bgm.playing()) {
+          this.bgm.play();
+        }
+      },
       onloaderror: () => { }
     });
 
@@ -72,31 +77,35 @@ class AudioManager {
     }
   }
 
-  playVoice(charId, eventKey) {
+  playVoice(customerOrArchId, moodKey = 'greet', dialogueText = '') {
     if (this.muted || this.sfxVolume <= 0) return;
-    const key = `${charId}_${eventKey}`;
-    if (this.voiceCache[key] === 'missing') return;
+    const isObj = customerOrArchId && typeof customerOrArchId === 'object';
+    const gender = isObj ? (customerOrArchId.appearance?.gender || customerOrArchId.gender || 'male') : 'male';
+    const archetypeId = isObj ? (customerOrArchId.archetypeId || 'elder') : (customerOrArchId || 'elder');
+    const pitchOffset = isObj ? (customerOrArchId.appearance?.voicePitchOffset || 0) : 0;
+    const text = dialogueText || (isObj ? (customerOrArchId.dialogue || '') : '');
 
-    if (!this.voiceCache[key]) {
-      const howl = new Howl({
-        src: [ASSETS.voice(charId, eventKey)],
-        volume: Math.min(1, this.sfxVolume * 1.15),
-        onloaderror: () => {
-          this.voiceCache[key] = 'missing';
-        }
-      });
-      this.voiceCache[key] = howl;
-      howl.play();
-    } else {
-      this.voiceCache[key].volume(Math.min(1, this.sfxVolume * 1.15));
-      this.voiceCache[key].play();
-    }
+    VoiceSynth.speak({
+      gender,
+      archetypeId,
+      pitchOffset,
+      moodKey,
+      text,
+      volume: this.sfxVolume,
+      muted: this.muted
+    });
+  }
+
+  stopVoice() {
+    VoiceSynth.stop();
   }
 
   setMuted(val) {
     this.muted = !!val;
     Howler.mute(this.muted);
-    if (!this.muted && this.unlocked && this.bgm && !this.bgm.playing() && this.bgmVolume > 0) {
+    if (this.muted) {
+      VoiceSynth.stop();
+    } else if (this.unlocked && this.bgm && !this.bgm.playing() && this.bgmVolume > 0) {
       this.bgm.play();
     }
   }

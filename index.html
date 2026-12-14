@@ -6,7 +6,16 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>بنگاه‌دار</title>
+    <title>بنگاه‌دار | شبیه‌ساز نمایشگاه خودرو</title>
+    <meta
+      name="description"
+      content="بازی ایرانی بنگاه‌دار: خرید و فروش خودرو، کارشناسی رنگ و فنی، مچ‌گیری دلال‌ها، چانه‌زنی و ارتقای نمایشگاه تا اتوگالری لوکس."
+    />
+    <meta property="og:title" content="بنگاه‌دار | شبیه‌ساز نمایشگاه خودرو" />
+    <meta
+      property="og:description"
+      content="خرید و فروش ماشین، کارشناسی و مچ‌گیری دلال‌ها و ساخت بهترین اتوگالری شهر."
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -15,17 +24,15 @@
     />
   </head>
   <body>
-    <!-- هشدار چرخش گوشی به حالت افقی -->
+    <!-- قفل اجباری چرخش گوشی به حالت افقی (فقط Landscape) -->
     <div class="rotate-overlay" id="rotateOverlay">
       <div class="rotate-box">
         <div class="rotate-phone-ico"></div>
         <h3>گوشی را افقی بچرخانید</h3>
         <p>
-          بازی بنگاه‌دار برای تجربه بهتر در حالت افقی (Landscape) طراحی شده است.
+          بازی «بنگاه‌دار» منحصراً برای نمایش افقی (Landscape) طراحی شده است.
+          لطفاً چرخش صفحه را فعال کرده و گوشی را به صورت افقی نگه دارید.
         </p>
-        <button class="gbtn gbtn-gold" id="btnDismissRotate">
-          ادامه در همین حالت
-        </button>
       </div>
     </div>
 
@@ -56,6 +63,16 @@
         <div class="newspaper-sheet" id="modalNewspaperBody"></div>
       </div>
 
+      <!-- مودال تنظیمات و حالت تست -->
+      <div class="modal-backdrop" id="modalSettings">
+        <div class="modal-paper settings-modal" id="modalSettingsBody"></div>
+      </div>
+
+      <!-- مودال آموزش کوتاه روز اول -->
+      <div class="modal-backdrop" id="modalTutorial">
+        <div class="tutorial-card" id="modalTutorialBody"></div>
+      </div>
+
       <!-- مودال قولنامه معامله -->
       <div class="modal-backdrop" id="modalContract">
         <div class="modal-paper" id="modalContractBody"></div>
@@ -64,37 +81,6 @@
       <!-- مودال پایان روز / دخل‌وخرج / ورشکستگی -->
       <div class="modal-backdrop" id="modalDayEnd">
         <div class="modal-paper" id="modalDayEndBody"></div>
-      </div>
-
-      <!-- مودال شبیه‌ساز تبلیغ جایزه‌دار -->
-      <div class="modal-backdrop" id="modalAd">
-        <div class="modal-paper" style="text-align: center; max-width: 420px">
-          <h3 class="modal-title">پیش‌نمایش تبلیغ جایزه‌دار</h3>
-          <p
-            style="
-              font-size: 0.8rem;
-              font-weight: 700;
-              color: var(--ink-muted);
-              margin: 2px 0;
-            "
-          >
-            در نسخه منتشرشده روی کافه‌بازار و مایکت، اینجا یک ویدیوی کوتاه
-            تبلیغاتی پخش می‌شود.
-          </p>
-          <div class="ad-progress-track">
-            <div class="ad-progress-fill" id="adProgressFill"></div>
-          </div>
-          <div
-            style="
-              font-size: 0.78rem;
-              font-weight: 800;
-              color: var(--teal-dark);
-            "
-            id="adStatusText"
-          >
-            در حال دریافت جایزه...
-          </div>
-        </div>
       </div>
 
       <!-- مودال تایید شروع مجدد -->

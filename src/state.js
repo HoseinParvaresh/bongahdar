@@ -11,9 +11,22 @@ import {
   BASE_INSPECT_COST,
   BASE_WASH_COST
 } from './data.js';
+import {
+  sanitizeShopName,
+  normalizeLoadedState,
+  formatFaInt,
+  formatPrice,
+  formatCompactPrice,
+  getEngineTestCost as logicGetEngineTestCost,
+  getTeaCost,
+  pickNonRepeating
+} from './logic.js';
+import { generateCharacterAppearance } from './characterRenderer.js';
 
-export const faNum = (n) => Math.round(Number(n) || 0).toLocaleString('fa-IR');
-export const faMillion = (n) => `${faNum(n)} میلیون`;
+export const faNum = formatFaInt;
+export const faMillion = formatPrice;
+export const faCompactPrice = formatCompactPrice;
+export const pickDialogue = pickNonRepeating;
 export const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 export const randFloat = (min, max) => Math.random() * (max - min) + min;
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -34,7 +47,7 @@ export function getShopConfig(s = state) {
 }
 
 export function getFullShopTitle(s = state) {
-  const name = (s.shopName || 'اعتماد').trim();
+  const name = sanitizeShopName(s.shopName, 'اعتماد');
   const cfg = getShopConfig(s);
   return `${cfg.tierTitle} ${name}`;
 }
@@ -47,6 +60,14 @@ export function getGarageCapacity(s = state) {
 export function getDailyRent(s = state) {
   const base = s.day <= 3 ? 15 : (s.day <= 6 ? 20 : 25);
   return base + getShopConfig(s).extraRent;
+}
+
+export function getEngineTestCost() {
+  return logicGetEngineTestCost();
+}
+
+export function getCalmTeaCost(s = state) {
+  return getTeaCost(s?.staff);
 }
 
 export function getInspectCost(s = state) {
@@ -164,7 +185,14 @@ export function spawnCustomer(s) {
     s.hadBuyerToday = true;
   }
 
-  const name = pick(archetype.names);
+  const appearance = generateCharacterAppearance(archetype.id);
+  const isFemale = appearance.gender === 'female';
+  const namePool = isFemale ? (archetype.femaleNames || archetype.maleNames) : archetype.maleNames;
+  const name = pick(namePool);
+  const archetypeTitle = isFemale
+    ? (archetype.femaleTitle || archetype.title)
+    : (archetype.maleTitle || archetype.title);
+
   const patienceBonus = s.staff.teaBoy ? 1.2 : 1.0;
   const repPatienceAdd = s.reputation >= 70 ? 6 : (s.reputation <= 30 ? -6 : 0);
   const maxPatience = Math.max(45, Math.round(archetype.maxPatience * patienceBonus) + repPatienceAdd);
@@ -259,7 +287,9 @@ export function spawnCustomer(s) {
     id: 'cust_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
     type,
     archetypeId: archetype.id,
-    archetypeTitle: archetype.title,
+    archetypeTitle,
+    gender: appearance.gender,
+    appearance,
     name,
     carUid: car.uid,
     carData: type === 'sell' ? car : null,
@@ -301,6 +331,7 @@ export function createFreshState() {
     hasStarted: false,
     shopName: '',
     newspaperReadToday: false,
+    tutorialDone: false,
     day: 1,
     cash: STARTING_CASH,
     reputation: 50,
@@ -350,11 +381,14 @@ export function initState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.cash === 'number' && Array.isArray(parsed.garage)) {
-        state = parsed;
-        if (!state.audio) state.audio = { muted: false, bgmVolume: 0.35, sfxVolume: 0.8 };
-        if (!state.staff) state.staff = { teaBoy: false, expert: false, mechanic: false };
-        if (typeof state.hasStarted !== 'boolean') state.hasStarted = !!state.shopName;
+      const normalized = normalizeLoadedState(parsed);
+      if (normalized) {
+        if (normalized.currentCustomer && !normalized.currentCustomer.appearance) {
+          const app = generateCharacterAppearance(normalized.currentCustomer.archetypeId || 'elder');
+          normalized.currentCustomer.appearance = app;
+          normalized.currentCustomer.gender = app.gender;
+        }
+        state = normalized;
         return state;
       }
     }

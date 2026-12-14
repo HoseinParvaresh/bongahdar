@@ -1,16 +1,21 @@
-import { ASSETS, SHOP_LEVELS, GARAGE_LEVELS, STAFF_UPGRADES, LOAN_AMOUNT, LOAN_REPAY } from './data.js';
+import { ASSETS, SHOP_LEVELS, GARAGE_LEVELS, STAFF_UPGRADES, LOAN_AMOUNT, LOAN_REPAY, TUTORIAL_STEPS } from './data.js';
+import { escapeHtml, sanitizeShopName, getSliderRiskMode } from './logic.js';
 import { AudioFX } from './audio.js';
 import { icon } from './icons.js';
+import { renderCharacterSVG } from './characterRenderer.js';
 import {
   state,
   saveState,
   faNum,
   faMillion,
+  faCompactPrice,
   formatCarYear,
   clamp,
   getFullShopTitle,
   getGarageCapacity,
   getDailyRent,
+  getEngineTestCost,
+  getCalmTeaCost,
   getInspectCost,
   getWashCost,
   getRepairCost,
@@ -38,7 +43,9 @@ import {
   payLoan,
   takeEmergencyLoan,
   quickAuctionCar,
-  startNextDay
+  startNextDay,
+  grantTestCash,
+  grantTestReputation
 } from './bargain.js';
 
 function attachImgFallback(imgEl, expectedPath) {
@@ -51,22 +58,23 @@ function attachImgFallback(imgEl, expectedPath) {
   };
 }
 
-export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onToggleMute }) {
+export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onOpenSettings }) {
   const hud = document.getElementById('gameHud');
   const shownIdx = Math.min(state.customerIndex + 1, state.customersPerDay);
   const cap = getGarageCapacity(state);
+  const safeShopTitle = escapeHtml(getFullShopTitle(state));
 
   hud.innerHTML = `
     <div class="hud-group">
-      <div class="shop-sign-pill" title="${getFullShopTitle(state)}">
+      <div class="shop-sign-pill" title="${safeShopTitle}">
         ${icon('shop')}
-        <span>${getFullShopTitle(state)}</span>
+        <span>${safeShopTitle}</span>
       </div>
       <div class="hud-badge">
         ${icon('calendar')}
         <span>روز ${faNum(state.day)}</span>
         <span style="opacity:0.45">|</span>
-        <span>مشتری ${faNum(shownIdx)}/${faNum(state.customersPerDay)}</span>
+        <span>${faNum(shownIdx)}/${faNum(state.customersPerDay)}</span>
       </div>
     </div>
 
@@ -81,7 +89,7 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onToggleMute
       </div>
     </div>
 
-    <div class="hud-group">
+    <div class="hud-group hud-nav-group">
       <button class="hud-nav-btn ${activeScene === 'desk' ? 'active' : ''}" data-scene="desk">
         ${icon('desk')}
         <span>میز</span>
@@ -95,14 +103,15 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onToggleMute
         ${icon('shop')}
         <span>ارتقا</span>
       </button>
-      <button class="hud-nav-btn icon-only" id="btnHudNews" title="روزنامه امروز">
+      <button class="hud-nav-btn icon-only" id="btnHudNews" title="روزنامه امروز" aria-label="روزنامه امروز">
         ${icon('news')}
       </button>
-      <button class="hud-nav-btn icon-only" id="btnHudCloseShop" title="بستن مغازه">
-        ${icon('moon')}
+      <button class="hud-nav-btn hud-close-shop-btn" id="btnHudCloseShop" title="بستن مغازه و حساب‌وکتاب پایان روز">
+        ${icon('shutter')}
+        <span>بستن مغازه</span>
       </button>
-      <button class="hud-nav-btn icon-only" id="btnHudMute" title="قطع و وصل صدا">
-        ${icon(state.audio.muted ? 'sound_off' : 'sound_on')}
+      <button class="hud-nav-btn icon-only" id="btnHudSettings" title="تنظیمات" aria-label="تنظیمات">
+        ${icon('settings')}
       </button>
     </div>
   `;
@@ -115,7 +124,10 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onToggleMute
     AudioFX.playSFX('click');
     openEndOfDay();
   };
-  document.getElementById('btnHudMute').onclick = onToggleMute;
+  document.getElementById('btnHudSettings').onclick = () => {
+    AudioFX.playSFX('click');
+    if (onOpenSettings) onOpenSettings();
+  };
 }
 
 export function renderDesk(shockAnimate = false) {
@@ -131,7 +143,7 @@ export function renderDesk(shockAnimate = false) {
           <p style="font-size:0.8rem; font-weight:700; color:var(--ink-muted); margin:0;">
             وقت بستن کرکره و حساب‌کتاب دخل و خرج امروز است.
           </p>
-          <button class="gbtn gbtn-teal" id="btnReopenDayEnd">${icon('calendar')} مشاهده دفتر دخل و خرج</button>
+          <button class="gbtn gbtn-teal" id="btnReopenDayEnd">${icon('shutter')} مشاهده دفتر دخل و خرج</button>
         </div>
       </div>
     `;
@@ -151,17 +163,17 @@ export function renderDesk(shockAnimate = false) {
   const mood = getCustomerMood(cust);
   const barColor = pct >= 60 ? '#22c55e' : (pct >= 30 ? '#f59e0b' : '#ef4444');
   const carPath = ASSETS.car(car.modelId);
-  const charPath = ASSETS.character(cust.archetypeId, mood);
   const shortYear = formatCarYear(car.year);
 
   let floorBarHtml = '';
   if (isSeller) {
+    const engineCost = getEngineTestCost();
     const inspectCost = getInspectCost(state);
     const hasMechDefect = car.defects.some((d) => d.engineClue);
     const canConfront = car.inspected && cust.lied && !cust.confronted && !cust.leftAngry;
 
     const engineBadge = !car.engineTested
-      ? `<button class="gbtn gbtn-sm gbtn-wood" id="btnTestEngine" ${cust.leftAngry ? 'disabled' : ''}>${icon('key')} تست استارت (رایگان)</button>`
+      ? `<button class="gbtn gbtn-sm gbtn-wood" id="btnTestEngine" ${state.cash < engineCost || cust.leftAngry ? 'disabled' : ''}>${icon('key')} تست استارت (${faCompactPrice(engineCost)})</button>`
       : `<span class="status-badge ${hasMechDefect ? 'warn' : 'ok'}">${icon('key')} ${hasMechDefect ? 'صدای موتور خراب!' : 'موتور نرم روشن شد'}</span>`;
 
     if (!car.inspected) {
@@ -169,10 +181,7 @@ export function renderDesk(shockAnimate = false) {
         <div class="inspect-tools">
           ${engineBadge}
           <button class="gbtn gbtn-sm gbtn-teal" id="btnInspectPaid" ${state.cash < inspectCost || cust.leftAngry ? 'disabled' : ''}>
-            ${icon('inspect')} کارشناسی (${faNum(inspectCost)} م)
-          </button>
-          <button class="gbtn gbtn-sm gbtn-gold" id="btnInspectAd" ${cust.leftAngry ? 'disabled' : ''}>
-            ${icon('ad')} کارشناسی رایگان
+            ${icon('inspect')} کارشناسی رنگ و فنی (${faCompactPrice(inspectCost)})
           </button>
         </div>
       `;
@@ -208,12 +217,16 @@ export function renderDesk(shockAnimate = false) {
   if (!isSeller) {
     const diff = cust.playerOffer - (car.paidPrice + car.spentUpgrades);
     const cls = diff > 0 ? 'pos' : (diff < 0 ? 'neg' : 'zero');
-    const txt = diff > 0 ? `+${faNum(diff)} میلیون سود` : (diff < 0 ? `-${faNum(Math.abs(diff))} میلیون زیان` : 'سر به سر');
+    const txt = diff > 0
+      ? `+${faMillion(diff)} سود`
+      : (diff < 0 ? `-${faMillion(Math.abs(diff))} زیان` : 'سر به سر');
     profitChipHtml = `<span class="profit-chip ${cls}" id="liveProfitChip">${txt}</span>`;
   }
 
   const offerTooHighForCash = isSeller && cust.playerOffer > state.cash;
   const acceptTooHighForCash = isSeller && cust.currentOffer > state.cash;
+  const teaCost = getCalmTeaCost(state);
+  const charSvgHtml = renderCharacterSVG(cust.appearance, mood, shockAnimate ? 'shock-bounce' : '');
 
   container.innerHTML = `
     <div class="desk-scene" style="background-image:url('${bgPath}');">
@@ -237,12 +250,14 @@ export function renderDesk(shockAnimate = false) {
 
         <div class="stage-middle">
           <div class="char-zone">
-            <div class="speech-bubble">${cust.dialogue}</div>
-            <img id="deskCharImg" class="char-sprite ${shockAnimate ? 'shock-bounce' : ''}" src="${charPath}" alt="${cust.name}" />
+            <div class="speech-bubble">${escapeHtml(cust.dialogue)}</div>
+            <div class="char-avatar-stage" id="deskCharWrap">
+              ${charSvgHtml}
+            </div>
             <div class="char-nameplate">
               <div class="nameplate-top">
-                <span>${cust.name}</span>
-                <span class="arch-pill ${cust.archetypeId === 'vip' ? 'vip' : ''}">${cust.archetypeTitle}</span>
+                <span>${escapeHtml(cust.name)}</span>
+                <span class="arch-pill ${cust.archetypeId === 'vip' ? 'vip' : ''}">${escapeHtml(cust.archetypeTitle)}</span>
               </div>
               <div class="patience-row">
                 <span>اعصاب</span>
@@ -256,6 +271,7 @@ export function renderDesk(shockAnimate = false) {
 
           <div class="car-zone">
             <div class="car-sprite-wrap ${car.washed ? 'washed' : ''}">
+              <div class="car-floor-shadow"></div>
               <img id="deskCarImg" class="car-sprite" src="${carPath}" alt="${car.modelName}" />
             </div>
           </div>
@@ -269,14 +285,16 @@ export function renderDesk(shockAnimate = false) {
       <aside class="bargain-console">
         <div class="clipboard-sheet">
           ${cust.leftAngry ? `
-            <div style="text-align:center; margin:auto 0; display:flex; flex-direction:column; gap:10px;">
-              <div style="font-size:0.9rem; font-weight:900; color:var(--red);">
-                حوصله ${cust.name} سر رفت و معامله بهم خورد!
+            <div class="angry-console-box">
+              <div class="angry-console-msg">
+                حوصله ${escapeHtml(cust.name)} سر رفت و معامله بهم خورد!
               </div>
               ${!cust.calmedWithTea ? `
-                <button class="gbtn gbtn-gold" id="btnCalmTea">${icon('tea')} آرام کردن با چایی (تبلیغ)</button>
+                <button class="gbtn gbtn-gold gbtn-sm" id="btnCalmTea" ${state.cash < teaCost ? 'disabled' : ''}>
+                  ${icon('tea')} آرام کردن با چایی (${faCompactPrice(teaCost)})
+                </button>
               ` : ''}
-              <button class="gbtn gbtn-teal" id="btnNextAfterAngry">مشتری بعدی</button>
+              <button class="gbtn gbtn-teal gbtn-sm" id="btnNextAfterAngry">مشتری بعدی</button>
             </div>
           ` : `
             <div class="offer-banner">
@@ -285,24 +303,27 @@ export function renderDesk(shockAnimate = false) {
             </div>
 
             <div class="my-offer-box">
-              <span class="my-offer-caption">پیشنهاد تو</span>
+              <div class="my-offer-top">
+                <span class="my-offer-caption">پیشنهاد تو</span>
+                ${profitChipHtml}
+              </div>
               <span class="my-offer-num" id="liveOfferVal">${faMillion(cust.playerOffer)}</span>
-              ${profitChipHtml}
             </div>
 
             <div class="gradient-slider-wrap">
               <input
                 type="range"
-                class="gradient-slider"
+                class="gradient-slider ${getSliderRiskMode(cust.type) === 'high-risky' ? 'selling' : ''}"
                 id="priceSlider"
+                aria-label="قیمت پیشنهادی شما"
                 min="${cust.sliderMin}"
                 max="${cust.sliderMax}"
                 step="1"
                 value="${cust.playerOffer}"
               />
               <div class="slider-bounds">
-                <span>${faNum(cust.sliderMin)} م</span>
-                <span>${faNum(cust.sliderMax)} م</span>
+                <span>${faCompactPrice(cust.sliderMin)} ${isSeller ? '(ریسک)' : '(مطمئن)'}</span>
+                <span>${faCompactPrice(cust.sliderMax)} ${isSeller ? '(مطمئن)' : '(ریسک)'}</span>
               </div>
             </div>
 
@@ -316,7 +337,7 @@ export function renderDesk(shockAnimate = false) {
               </button>
               <div class="console-row-2">
                 <button class="gbtn gbtn-green gbtn-sm" id="btnAcceptOffer" ${acceptTooHighForCash ? 'disabled' : ''}>
-                  قبول (${faNum(cust.currentOffer)})
+                  قبول (${faCompactPrice(cust.currentOffer)})
                 </button>
                 <button class="gbtn gbtn-wood gbtn-sm" id="btnDismiss">
                   ${icon('close')} رد کردن
@@ -329,17 +350,13 @@ export function renderDesk(shockAnimate = false) {
     </div>
   `;
 
-  attachImgFallback(document.getElementById('deskCharImg'), charPath);
   attachImgFallback(document.getElementById('deskCarImg'), carPath);
 
   const btnTestEng = document.getElementById('btnTestEngine');
   if (btnTestEng) btnTestEng.onclick = testEngine;
 
   const btnInspectPaid = document.getElementById('btnInspectPaid');
-  if (btnInspectPaid) btnInspectPaid.onclick = () => inspectCurrentCar(false);
-
-  const btnInspectAd = document.getElementById('btnInspectAd');
-  if (btnInspectAd) btnInspectAd.onclick = () => inspectCurrentCar(true);
+  if (btnInspectPaid) btnInspectPaid.onclick = inspectCurrentCar;
 
   const btnConfront = document.getElementById('btnConfront');
   if (btnConfront) btnConfront.onclick = confrontSeller;
@@ -364,7 +381,9 @@ export function renderDesk(shockAnimate = false) {
       if (chip) {
         const diff = cust.playerOffer - (car.paidPrice + car.spentUpgrades);
         chip.className = `profit-chip ${diff > 0 ? 'pos' : (diff < 0 ? 'neg' : 'zero')}`;
-        chip.textContent = diff > 0 ? `+${faNum(diff)} میلیون سود` : (diff < 0 ? `-${faNum(Math.abs(diff))} میلیون زیان` : 'سر به سر');
+        chip.textContent = diff > 0
+          ? `+${faMillion(diff)} سود`
+          : (diff < 0 ? `-${faMillion(Math.abs(diff))} زیان` : 'سر به سر');
       }
     }
     AudioFX.playSFX('tick');
@@ -419,7 +438,7 @@ export function renderGarage(onGoDesk) {
       const c = getRepairCost(d.repairCost, state);
       return `
         <button class="gbtn gbtn-sm gbtn-wood" data-repair="${car.uid}|${d.id}" ${state.cash < c ? 'disabled' : ''}>
-          ${icon('repair')} رفع ${d.label.split(' ')[0]} (${faNum(c)} م)
+          ${icon('repair')} رفع ${d.label.split(' ')[0]} (${faCompactPrice(c)})
         </button>
       `;
     }).join('');
@@ -449,11 +468,11 @@ export function renderGarage(onGoDesk) {
 
         <div class="upgrade-row">
           <button class="gbtn gbtn-sm gbtn-gold" data-wash="${car.uid}" ${car.washed || state.cash < washCost ? 'disabled' : ''}>
-            ${icon('wash')} ${car.washed ? 'کارواش شده' : `کارواش و پولیش (${faNum(washCost)} م)`}
+            ${icon('wash')} ${car.washed ? 'کارواش شده' : `کارواش و پولیش (${faCompactPrice(washCost)})`}
           </button>
           ${repairables.length > 1 ? `
             <button class="gbtn gbtn-sm gbtn-teal" data-repair-all="${car.uid}" ${state.cash < totalRepairCost ? 'disabled' : ''}>
-              ${icon('repair')} تعمیر کامل (${faNum(totalRepairCost)} م)
+              ${icon('repair')} تعمیر کامل (${faCompactPrice(totalRepairCost)})
             </button>
           ` : ''}
           ${repairBtns}
@@ -481,7 +500,7 @@ export function renderGarage(onGoDesk) {
   container.querySelectorAll('[data-repair-all]').forEach((b) => { b.onclick = () => repairAllDefects(b.getAttribute('data-repair-all')); });
 }
 
-export function renderShop({ onGoDesk, onOpenReset }) {
+export function renderShop({ onGoDesk, onOpenSettings }) {
   const container = document.getElementById('scene-shop');
   const nextShop = SHOP_LEVELS.find((l) => l.level === state.shopLevel + 1);
   const nextGarage = GARAGE_LEVELS.find((g) => g.level === state.garageLevel + 1);
@@ -497,7 +516,7 @@ export function renderShop({ onGoDesk, onOpenReset }) {
         </div>
         ${owned
         ? '<span class="status-badge ok">فعال</span>'
-        : `<button class="gbtn gbtn-sm gbtn-teal" data-hire="${u.id}" ${state.cash < u.cost ? 'disabled' : ''}>${faNum(u.cost)} م</button>`}
+        : `<button class="gbtn gbtn-sm gbtn-teal" data-hire="${u.id}" ${state.cash < u.cost ? 'disabled' : ''}>${faCompactPrice(u.cost)}</button>`}
       </div>
     `;
   }).join('');
@@ -505,7 +524,7 @@ export function renderShop({ onGoDesk, onOpenReset }) {
   container.innerHTML = `
     <div class="full-panel-scene">
       <div class="scene-header">
-        <h2>${icon('shop', 'lg')} مدیریت و ارتقای ${getFullShopTitle(state)}</h2>
+        <h2>${icon('shop', 'lg')} مدیریت و ارتقای ${escapeHtml(getFullShopTitle(state))}</h2>
         <button class="gbtn gbtn-sm gbtn-gold" id="btnBackDeskShop">بازگشت به میز معامله</button>
       </div>
 
@@ -519,7 +538,7 @@ export function renderShop({ onGoDesk, onOpenReset }) {
               <span class="upgrade-desc">${nextShop ? `${nextShop.tierTitle}: ${nextShop.desc}` : 'بالاترین سطح اتوگالری فعال است!'}</span>
             </div>
             ${nextShop
-      ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeShop" ${state.cash < nextShop.cost ? 'disabled' : ''}>${faNum(nextShop.cost)} م</button>`
+      ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeShop" ${state.cash < nextShop.cost ? 'disabled' : ''}>${faCompactPrice(nextShop.cost)}</button>`
       : '<span class="status-badge ok">حداکثر</span>'}
           </div>
 
@@ -529,7 +548,7 @@ export function renderShop({ onGoDesk, onOpenReset }) {
               <span class="upgrade-desc">${nextGarage ? `افزایش ظرفیت به ${faNum(nextGarage.capacity)} جای پارک.` : 'ظرفیت پارکینگ کامل است!'}</span>
             </div>
             ${nextGarage
-      ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeGarage" ${state.cash < nextGarage.cost ? 'disabled' : ''}>${faNum(nextGarage.cost)} م</button>`
+      ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeGarage" ${state.cash < nextGarage.cost ? 'disabled' : ''}>${faCompactPrice(nextGarage.cost)}</button>`
       : '<span class="status-badge ok">حداکثر</span>'}
           </div>
 
@@ -571,20 +590,12 @@ export function renderShop({ onGoDesk, onOpenReset }) {
             <div class="ledger-row" style="border:none;"><span>بهترین سود تک‌معامله:</span><strong style="color:var(--green)">${faMillion(state.stats.bestDealProfit)}</strong></div>
           </div>
 
-          <div class="game-card">
-            <div style="font-size:0.82rem; font-weight:900; color:var(--wood-dark);">تنظیمات صدا و ذخیره</div>
-            <div class="volume-row">
-              <span>موسیقی متن</span>
-              <input type="range" id="volBgm" min="0" max="1" step="0.05" value="${state.audio.bgmVolume}" />
+          <div class="game-card" style="flex-direction:row; align-items:center; justify-content:space-between;">
+            <div>
+              <div style="font-size:0.8rem; font-weight:900; color:var(--wood-dark);">تنظیمات و ذخیره خودکار</div>
+              <div style="font-size:0.7rem; font-weight:700; color:var(--green);">پیشرفت شما به‌صورت خودکار ذخیره می‌شود</div>
             </div>
-            <div class="volume-row">
-              <span>افکت‌ها و صداپیشگی</span>
-              <input type="range" id="volSfx" min="0" max="1" step="0.05" value="${state.audio.sfxVolume}" />
-            </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-top:4px;">
-              <span style="font-size:0.72rem; font-weight:800; color:var(--green);">ذخیره خودکار فعال است</span>
-              <button class="gbtn gbtn-sm gbtn-red" id="btnOpenReset">شروع مجدد</button>
-            </div>
+            <button class="gbtn gbtn-sm gbtn-wood" id="btnShopOpenSettings">${icon('settings')} تنظیمات</button>
           </div>
         </div>
       </div>
@@ -606,21 +617,105 @@ export function renderShop({ onGoDesk, onOpenReset }) {
   const payBtn = document.getElementById('btnShopPayLoan');
   if (payBtn) payBtn.onclick = payLoan;
 
-  document.getElementById('volBgm').oninput = (e) => {
-    const v = Number(e.target.value);
-    state.audio.bgmVolume = v;
-    AudioFX.setBgmVolume(v);
-    saveState();
+  const openSetBtn = document.getElementById('btnShopOpenSettings');
+  if (openSetBtn) {
+    openSetBtn.onclick = () => {
+      AudioFX.playSFX('click');
+      if (onOpenSettings) onOpenSettings();
+    };
+  }
+}
+
+export function renderSettingsModal({ onToggleMute, onOpenTutorial, onOpenReset }) {
+  const modal = document.getElementById('modalSettings');
+  const body = document.getElementById('modalSettingsBody');
+
+  const draw = () => {
+    body.innerHTML = `
+      <div class="settings-header">
+        <h3 class="modal-title" style="border:none; padding:0; text-align:right; display:flex; align-items:center; gap:6px;">
+          ${icon('settings', 'lg')} تنظیمات بازی
+        </h3>
+        <button class="gbtn gbtn-sm gbtn-wood" id="btnCloseSettings" aria-label="بستن">${icon('close')}</button>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title">صدا و صداپیشگی</div>
+        <div class="settings-mute-row">
+          <span>وضعیت کلی صدا</span>
+          <button class="gbtn gbtn-sm ${state.audio.muted ? 'gbtn-red' : 'gbtn-teal'}" id="btnSettingsMute">
+            ${icon(state.audio.muted ? 'sound_off' : 'sound_on')}
+            ${state.audio.muted ? 'صدا قطع است' : 'صدا روشن است'}
+          </button>
+        </div>
+        <div class="volume-row">
+          <span>موسیقی متن</span>
+          <input type="range" id="settingsVolBgm" min="0" max="1" step="0.05" value="${state.audio.bgmVolume}" />
+        </div>
+        <div class="volume-row">
+          <span>افکت‌ها و صدای مشتری‌ها</span>
+          <input type="range" id="settingsVolSfx" min="0" max="1" step="0.05" value="${state.audio.sfxVolume}" />
+        </div>
+      </div>
+
+      <div class="settings-actions-row">
+        <button class="gbtn gbtn-sm gbtn-gold" id="btnSettingsHelp">
+          ${icon('help')} راهنمای بازی
+        </button>
+        <button class="gbtn gbtn-sm gbtn-red" id="btnSettingsReset">
+          شروع مجدد بازی
+        </button>
+      </div>
+
+      <div class="test-tools-box">
+        <div class="test-tools-title">حالت تست (نسخه آزمایشی)</div>
+        <div class="test-tools-sub">افزایش سریع سرمایه و اعتبار برای تست مراحل و ماشین‌های میلیاردی</div>
+        <div class="test-tools-btns">
+          <button class="gbtn gbtn-sm gbtn-green" id="btnTestCash1B">+ ۱ میلیارد</button>
+          <button class="gbtn gbtn-sm gbtn-gold" id="btnTestCash5B">+ ۵ میلیارد</button>
+          <button class="gbtn gbtn-sm gbtn-teal" id="btnTestRep">+ ۲۰ اعتبار</button>
+        </div>
+      </div>
+    `;
+
+    const close = () => {
+      AudioFX.playSFX('click');
+      modal.classList.remove('open');
+    };
+
+    document.getElementById('btnCloseSettings').onclick = close;
+    document.getElementById('btnSettingsMute').onclick = () => {
+      if (onToggleMute) onToggleMute();
+      draw();
+    };
+    document.getElementById('settingsVolBgm').oninput = (e) => {
+      const v = Number(e.target.value);
+      state.audio.bgmVolume = v;
+      AudioFX.setBgmVolume(v);
+      saveState();
+    };
+    document.getElementById('settingsVolSfx').oninput = (e) => {
+      const v = Number(e.target.value);
+      state.audio.sfxVolume = v;
+      AudioFX.setSfxVolume(v);
+      saveState();
+    };
+    document.getElementById('btnSettingsHelp').onclick = () => {
+      modal.classList.remove('open');
+      AudioFX.playSFX('click');
+      if (onOpenTutorial) onOpenTutorial();
+    };
+    document.getElementById('btnSettingsReset').onclick = () => {
+      modal.classList.remove('open');
+      if (onOpenReset) onOpenReset();
+    };
+    document.getElementById('btnTestCash1B').onclick = () => grantTestCash(1000);
+    document.getElementById('btnTestCash5B').onclick = () => grantTestCash(5000);
+    document.getElementById('btnTestRep').onclick = () => grantTestReputation(20);
   };
 
-  document.getElementById('volSfx').oninput = (e) => {
-    const v = Number(e.target.value);
-    state.audio.sfxVolume = v;
-    AudioFX.setSfxVolume(v);
-    saveState();
-  };
-
-  document.getElementById('btnOpenReset').onclick = onOpenReset;
+  draw();
+  modal.classList.add('open');
 }
 
 export function renderWelcomeModal(onStart) {
@@ -639,7 +734,7 @@ export function renderWelcomeModal(onStart) {
     <div class="name-chips">
       ${suggestions.map((s) => `<button type="button" class="name-chip" data-suggest="${s}">${s}</button>`).join('')}
     </div>
-    <button class="gbtn gbtn-gold" id="btnStartCareer" style="width:100%; max-width:340px; font-size:0.9rem;">
+    <button class="gbtn gbtn-gold" id="btnStartCareer" data-start="true" style="width:100%; max-width:340px; font-size:0.9rem;">
       ${icon('key')} نصب تابلو و باز کردن کرکره مغازه!
     </button>
   `;
@@ -648,10 +743,11 @@ export function renderWelcomeModal(onStart) {
   const preview = document.getElementById('liveSignPreview');
 
   const syncPreview = () => {
-    const val = input.value.trim() || 'اعتماد';
-    preview.textContent = `اتوگالری ${val}`;
+    const val = sanitizeShopName(input.value, 'اعتماد');
+    preview.textContent = `بنگاه سنتی ${val}`;
   };
 
+  syncPreview();
   input.oninput = syncPreview;
   body.querySelectorAll('[data-suggest]').forEach((chip) => {
     chip.onclick = () => {
@@ -661,63 +757,103 @@ export function renderWelcomeModal(onStart) {
     };
   });
 
-  document.getElementById('btnStartCareer').onclick = () => {
-    const chosen = input.value.trim() || 'اعتماد';
+  const confirmStart = () => {
+    const chosen = sanitizeShopName(input.value, 'اعتماد');
     modal.classList.remove('open');
     onStart(chosen);
   };
 
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      confirmStart();
+    }
+  };
+  document.getElementById('btnStartCareer').onclick = confirmStart;
+
   modal.classList.add('open');
 }
 
-export function renderNewspaperModal(isMorningStart = false) {
+export function renderNewspaperModal(isMorningStart = false, onClosed = null) {
   const modal = document.getElementById('modalNewspaper');
   const body = document.getElementById('modalNewspaperBody');
   const news = getDailyNews(state);
-  const shopTitle = getFullShopTitle(state);
+  const shopTitle = escapeHtml(getFullShopTitle(state));
   const trendColor = news.dollarTrend === 'up' ? 'var(--red)' : (news.dollarTrend === 'down' ? 'var(--green)' : 'var(--teal-dark)');
+  const newsImgPath = ASSETS.news(news.id);
 
   body.innerHTML = `
+    <div class="news-top-bar">
+      <span>سال دوازدهم • شماره ${faNum(1420 + state.day)}</span>
+      <span>چاپ صبح تهران • روز کاری ${faNum(state.day)}</span>
+      <span>بها: ۵٬۰۰۰ تومان</span>
+    </div>
+
     <div class="news-masthead">
-      <div class="news-meta">شماره ${faNum(100 + state.day)} • روز کاری ${faNum(state.day)}</div>
-      <div class="news-title-main">روزنامه صبح خودرو</div>
-      <div class="news-meta">ویژه نمایشگاه‌داران</div>
+      <div class="news-ear">
+        <strong>ویژه‌نامه</strong>
+        <span>اتحادیه نمایشگاه‌داران</span>
+      </div>
+      <div class="news-brand-center">
+        <div class="news-title-main">روزنامه صبح خودرو</div>
+        <div class="news-tagline">نخستین روزنامه تخصصی بازار اتومبیل، نرخ‌نامه و تحلیل معاملات پایتخت</div>
+      </div>
+      <div class="news-ear">
+        <strong>نبض بازار</strong>
+        <span style="color:${trendColor}">${news.dollarRate}</span>
+      </div>
+    </div>
+
+    <div class="news-ticker-bar">
+      <span class="news-edition-tag">${news.editionLabel || 'خبر روز'}</span>
+      <span class="news-ticker-text">${news.subhead}</span>
     </div>
 
     <div class="news-body-grid">
-      <div class="news-main-col">
-        <p class="news-subhead">${news.subhead}</p>
+      <article class="news-main-col">
         <h2 class="news-headline">${news.headline}</h2>
-        <p class="news-article">${news.article}</p>
-        <div class="news-effect-stamp">
-          ${icon('news')} ${news.effectSummary}
+        <div class="news-lead-split">
+          <figure class="news-photo-frame">
+            <img id="newsPhotoImg" src="${newsImgPath}" alt="${news.headline}" />
+            <figcaption>${news.photoCaption || news.subhead}</figcaption>
+          </figure>
+          <div class="news-story-col">
+            <p class="news-article">${news.article}</p>
+            <div class="news-effect-stamp">
+              ${news.effectSummary}
+            </div>
+          </div>
         </div>
-      </div>
+      </article>
 
-      <div class="news-side-col">
+      <aside class="news-side-col">
         <div class="market-board">
           <div class="market-board-title">تابلوی شاخص بازار امروز</div>
           <div class="market-row"><span>نرخ ارز (دلار):</span><strong style="color:${trendColor}">${news.dollarRate}</strong></div>
-          <div class="market-row"><span>وضعیت معاملات:</span><strong>${news.marketMood}</strong></div>
+          <div class="market-row"><span>فضای معاملات:</span><strong>${news.marketMood}</strong></div>
           <div class="market-row"><span>داغ‌ترین بخش:</span><strong style="color:var(--teal-dark)">${news.hotSegment}</strong></div>
         </div>
 
         <div class="news-rumor-box">
-          <strong>گپ و حاشیه بازار:</strong><br/>
-          ${news.sideRumor}
+          <div class="news-rumor-head">ستون حاشیه و گپ بازار</div>
+          <p>${news.sideRumor}</p>
         </div>
 
         <div class="news-classified">
-          آگهی ویژه: «${shopTitle}» آماده خرید نقدی خودروی شما با بالاترین انصاف!
+          <div class="news-classified-head">نیازمندی‌ها و آگهی روز</div>
+          <div>«${shopTitle}» خریدار نقدی خودروی سالم و کارشناسی‌شده شما با بهترین قیمت!</div>
         </div>
-      </div>
+      </aside>
     </div>
 
-    <button class="gbtn gbtn-teal" id="btnCloseNewspaper" style="align-self:center; min-width:260px;">
-      ${icon('tea')} ${isMorningStart ? 'تا کردن روزنامه و باز کردن مغازه' : 'بستن روزنامه'}
-    </button>
+    <div class="news-footer-bar">
+      <button class="gbtn gbtn-teal gbtn-sm" id="btnCloseNewspaper" style="min-width:250px; padding:7px 14px; font-size:0.78rem;">
+        ${icon('tea')} ${isMorningStart ? 'تا کردن روزنامه و باز کردن مغازه' : 'بستن روزنامه'}
+      </button>
+    </div>
   `;
 
+  attachImgFallback(document.getElementById('newsPhotoImg'), newsImgPath);
   AudioFX.playSFX('paper');
   modal.classList.add('open');
 
@@ -729,10 +865,72 @@ export function renderNewspaperModal(isMorningStart = false) {
     if (isMorningStart && state.currentCustomer) {
       setTimeout(() => {
         AudioFX.playSFX('bell');
-        AudioFX.playVoice(state.currentCustomer.archetypeId, 'greet');
-      }, 150);
+        AudioFX.playVoice(state.currentCustomer, 'greet', state.currentCustomer.dialogue);
+      }, 160);
     }
+    if (typeof onClosed === 'function') onClosed();
   };
+}
+
+export function renderTutorialModal(onComplete = null) {
+  const modal = document.getElementById('modalTutorial');
+  const body = document.getElementById('modalTutorialBody');
+  let stepIdx = 0;
+
+  const finish = () => {
+    AudioFX.playSFX('click');
+    modal.classList.remove('open');
+    state.tutorialDone = true;
+    saveState();
+    if (typeof onComplete === 'function') onComplete();
+  };
+
+  const draw = () => {
+    const step = TUTORIAL_STEPS[stepIdx] || TUTORIAL_STEPS[0];
+    const isFirst = stepIdx === 0;
+    const isLast = stepIdx === TUTORIAL_STEPS.length - 1;
+
+    body.innerHTML = `
+      <div class="tutorial-top-row">
+        <span class="tutorial-step-badge">${step.badge}</span>
+        <button class="tutorial-skip-btn" id="btnTutorialSkip" type="button">رد کردن</button>
+      </div>
+      <div class="tutorial-icon-ring">${icon(step.icon, 'lg')}</div>
+      <h3 class="tutorial-title">${step.title}</h3>
+      <p class="tutorial-body">${step.body}</p>
+      <div class="tutorial-dots" aria-hidden="true">
+        ${TUTORIAL_STEPS.map((_, idx) => `<span class="tutorial-dot ${idx === stepIdx ? 'active' : ''}"></span>`).join('')}
+      </div>
+      <div class="tutorial-actions ${isFirst ? 'single' : ''}">
+        ${!isFirst ? '<button class="gbtn gbtn-wood gbtn-sm" id="btnTutorialPrev" type="button">قبلی</button>' : ''}
+        <button class="gbtn ${isLast ? 'gbtn-gold' : 'gbtn-teal'}" id="btnTutorialNext" type="button">
+          ${isLast ? 'متوجه شدم، بزن بریم!' : 'قدم بعدی'}
+        </button>
+      </div>
+    `;
+
+    document.getElementById('btnTutorialSkip').onclick = finish;
+    const prevBtn = document.getElementById('btnTutorialPrev');
+    if (prevBtn) {
+      prevBtn.onclick = () => {
+        AudioFX.playSFX('click');
+        stepIdx = Math.max(0, stepIdx - 1);
+        draw();
+      };
+    }
+    document.getElementById('btnTutorialNext').onclick = () => {
+      if (isLast) {
+        finish();
+      } else {
+        AudioFX.playSFX('click');
+        stepIdx += 1;
+        draw();
+      }
+    };
+  };
+
+  draw();
+  modal.classList.add('open');
 }
 
 export function renderContractModal(summary) {
@@ -740,7 +938,7 @@ export function renderContractModal(summary) {
   const body = document.getElementById('modalContractBody');
   const isLast = state.customerIndex + 1 >= state.customersPerDay;
   const nextLabel = isLast ? 'بستن مغازه و دخل‌وخرج' : 'مشتری بعدی';
-  const shopTitle = getFullShopTitle(state);
+  const shopTitle = escapeHtml(getFullShopTitle(state));
 
   if (summary.mode === 'buy_from_customer') {
     const { car, custName, finalPrice, wasInspected, diffVsMarket } = summary;
@@ -765,7 +963,7 @@ export function renderContractModal(summary) {
       <h3 class="modal-title">مبایعه‌نامه خرید — ${shopTitle}</h3>
       <div class="contract-stamp">خریداری شد!</div>
       <div class="ledger-row"><span>خودرو:</span><span>${car.modelName} (مدل ${formatCarYear(car.year)})</span></div>
-      <div class="ledger-row"><span>فروشنده:</span><span>${custName}</span></div>
+      <div class="ledger-row"><span>فروشنده:</span><span>${escapeHtml(custName)}</span></div>
       <div class="ledger-row"><span>مبلغ خرید:</span><span style="color:var(--red)">${faMillion(finalPrice)}</span></div>
       <div class="ledger-row"><span>ارزش واقعی بازار:</span><span style="color:var(--teal-dark)">${faMillion(car.realValue)}</span></div>
       <div class="ledger-row"><span>اختلاف با بازار:</span><span style="color:${diffVsMarket >= 0 ? 'var(--green)' : 'var(--red)'}">${diffVsMarket >= 0 ? `${faMillion(diffVsMarket)} زیر قیمت!` : `${faMillion(Math.abs(diffVsMarket))} بالای قیمت`}</span></div>
@@ -778,7 +976,7 @@ export function renderContractModal(summary) {
       <h3 class="modal-title">مبایعه‌نامه فروش — ${shopTitle}</h3>
       <div class="contract-stamp sold">فروخته شد!</div>
       <div class="ledger-row"><span>خودرو:</span><span>${car.modelName} (مدل ${formatCarYear(car.year)})</span></div>
-      <div class="ledger-row"><span>خریدار:</span><span>${custName}</span></div>
+      <div class="ledger-row"><span>خریدار:</span><span>${escapeHtml(custName)}</span></div>
       <div class="ledger-row"><span>تمام‌شده:</span><span>${faMillion(totalCost)}</span></div>
       <div class="ledger-row"><span>مبلغ فروش:</span><span style="color:var(--green)">${faMillion(finalPrice)}</span></div>
       ${repDelta !== 0 ? `<div class="ledger-row"><span>تغییر اعتبار بنگاه:</span><span style="color:${repDelta > 0 ? 'var(--green)' : 'var(--red)'}">${repDelta > 0 ? `+${faNum(repDelta)}` : `-${faNum(Math.abs(repDelta))}`} امتیاز</span></div>` : ''}
@@ -807,11 +1005,12 @@ export function renderDayEndModal(onResetConfirmed) {
 
   if (isBankrupt) {
     state.gameOver = true;
+    document.body.dataset.state = 'gameover';
     saveState();
     body.innerHTML = `
       <h3 class="modal-title" style="color:var(--red);">ورشکست شدی!</h3>
       <p style="text-align:center; font-size:0.82rem; font-weight:800; line-height:1.65; margin:0;">
-        کرکره ${getFullShopTitle(state)} پایین کشیده شد! نه پول اجاره ${faMillion(rent)} رو داری، نه ماشینی تو پارکینگ مونده و بدهی وام هم سر جاشه.
+        کرکره ${escapeHtml(getFullShopTitle(state))} پایین کشیده شد! نه پول اجاره ${faMillion(rent)} رو داری، نه ماشینی تو پارکینگ مونده و بدهی وام هم سر جاشه.
       </p>
       <div class="ledger-row"><span>روزهای فعالیت:</span><span>${faNum(state.day)} روز</span></div>
       <div class="ledger-row"><span>کل خرید / فروش:</span><span>${faNum(state.stats.totalBuys)} / ${faNum(state.stats.totalSells)}</span></div>
@@ -848,7 +1047,7 @@ export function renderDayEndModal(onResetConfirmed) {
         <div style="font-size:0.78rem; font-weight:900; color:var(--red); text-align:center;">
           موجودی برای اجاره‌ی ${faMillion(rent)} کم است!
         </div>
-        ${state.loanDebt === 0 ? `<button class="gbtn gbtn-gold" style="width:100%; margin-top:6px;" id="btnTakeLoan">وام فوری ${faNum(LOAN_AMOUNT)} میلیونی (بازپرداخت ${faNum(LOAN_REPAY)})</button>` : ''}
+        ${state.loanDebt === 0 ? `<button class="gbtn gbtn-gold" style="width:100%; margin-top:6px;" id="btnTakeLoan">وام فوری ${faMillion(LOAN_AMOUNT)} (بازپرداخت ${faMillion(LOAN_REPAY)})</button>` : ''}
         ${state.garage.length > 0 ? `<div style="font-size:0.71rem; font-weight:800; margin-top:7px;">یا حراج فوری خودرو (۷۵٪ ارزش):</div>${auctionList}` : ''}
       </div>
     `;
@@ -858,7 +1057,7 @@ export function renderDayEndModal(onResetConfirmed) {
     <h3 class="modal-title">دفتر دخل و خرج روز ${faNum(state.day)}</h3>
     <div class="ledger-row"><span>خرید خودرو (${faNum(log.buys)}):</span><span style="color:var(--red)">-${faMillion(log.buySpent)}</span></div>
     <div class="ledger-row"><span>فروش خودرو (${faNum(log.sells)}):</span><span style="color:var(--green)">+${faMillion(log.sellEarned)}</span></div>
-    <div class="ledger-row"><span>کارشناسی، کارواش و تعمیر:</span><span style="color:var(--orange)">-${faMillion(log.extraSpent)}</span></div>
+    <div class="ledger-row"><span>تست، کارشناسی، چایی و تعمیر:</span><span style="color:var(--orange)">-${faMillion(log.extraSpent)}</span></div>
     <div class="ledger-row"><span>اجاره امروز مغازه:</span><span style="color:var(--red)">-${faMillion(rent)}</span></div>
     <div class="ledger-row total">
       <span>موجودی پس از اجاره:</span>

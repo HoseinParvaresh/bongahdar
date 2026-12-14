@@ -1,0 +1,547 @@
+import { ARCHETYPES, SHOP_LEVELS, GARAGE_LEVELS, STAFF_UPGRADES, MARKET_NEWS, LOAN_AMOUNT, LOAN_REPAY } from './data.js';
+import { AudioFX } from './audio.js';
+import {
+  state,
+  saveState,
+  faNum,
+  faMillion,
+  randInt,
+  randFloat,
+  pick,
+  clamp,
+  getCustomerCar,
+  getInspectCost,
+  getWashCost,
+  getRepairCost,
+  getDailyRent,
+  recalcCarValues,
+  spawnCustomer
+} from './state.js';
+
+let hooks = {
+  changeCash: () => { },
+  showToast: () => { },
+  spawnSparkles: () => { },
+  triggerShake: () => { },
+  runAdPreview: (cb) => cb(),
+  openContractModal: () => { },
+  openDayEndModal: () => { },
+  openNewspaperModal: () => { },
+  renderAll: () => { },
+  renderDesk: () => { },
+  renderGarage: () => { },
+  renderShop: () => { },
+  renderHUD: () => { }
+};
+
+export function registerGameHooks(h) {
+  hooks = { ...hooks, ...h };
+}
+
+export function testEngine() {
+  const cust = state.currentCustomer;
+  if (!cust || cust.type !== 'sell' || cust.leftAngry) return;
+  const car = cust.carData;
+  if (car.engineTested) return;
+
+  car.engineTested = true;
+  const hasMechIssue = car.defects.some((d) => d.engineClue);
+
+  if (hasMechIssue) {
+    AudioFX.playSFX('engine_bad');
+    hooks.showToast('صدای موتور ریپ می‌زنه و تق‌تق می‌کنه! مشکوک به عیب فنی!');
+  } else {
+    AudioFX.playSFX('engine_good');
+    hooks.showToast('موتور نرم و بی‌صدا استارت خورد!');
+  }
+
+  saveState();
+  hooks.renderDesk();
+}
+
+export function inspectCurrentCar(freeViaAd) {
+  const cust = state.currentCustomer;
+  if (!cust || cust.type !== 'sell' || cust.leftAngry) return;
+  const car = cust.carData;
+  if (car.inspected) return;
+
+  const cost = getInspectCost(state);
+
+  const applyInspect = () => {
+    car.inspected = true;
+    car.defectsRevealed = true;
+    AudioFX.playSFX('paper');
+    hooks.showToast(
+      cust.lied
+        ? 'کلکش رو شد! دکمه «مچشو بگیر» فعال شد!'
+        : 'برگه کارشناسی رنگ و فنی آماده شد!'
+    );
+    saveState();
+    hooks.renderDesk();
+  };
+
+  if (freeViaAd) {
+    hooks.runAdPreview(applyInspect);
+  } else {
+    if (state.cash < cost) {
+      hooks.showToast('موجودی نقد برای کارشناسی کافی نیست!');
+      return;
+    }
+    hooks.changeCash(-cost);
+    state.dayLog.extraSpent += cost;
+    state.stats.totalProfit -= cost;
+    applyInspect();
+  }
+}
+
+export function confrontSeller() {
+  const cust = state.currentCustomer;
+  if (!cust || cust.type !== 'sell' || !cust.lied || cust.confronted || cust.leftAngry) return;
+  const car = cust.carData;
+  if (!car.inspected) return;
+
+  const arch = ARCHETYPES[cust.archetypeId];
+  cust.confronted = true;
+  cust.forcedMood = 'shocked';
+  cust.dialogue = pick(arch.dialogues.caught);
+
+  cust.secretLimit = Math.max(70, Math.min(Math.round(car.realValue * 0.96), Math.round(cust.secretLimit * 0.88)));
+  const droppedOffer = Math.max(cust.secretLimit + 6, Math.round(cust.currentOffer * 0.80));
+  cust.currentOffer = Math.min(cust.currentOffer - 5, droppedOffer);
+
+  cust.sliderMax = cust.currentOffer;
+  cust.sliderMin = Math.max(50, Math.round(cust.currentOffer * 0.55));
+  cust.playerOffer = clamp(Math.round(cust.currentOffer * 0.88), cust.sliderMin, cust.sliderMax);
+
+  state.reputation = clamp(state.reputation + 2, 0, 100);
+  state.stats.liarsCaught = (state.stats.liarsCaught || 0) + 1;
+
+  AudioFX.playSFX('stamp');
+  AudioFX.playVoice(cust.archetypeId, 'caught');
+  hooks.showToast('مچشو گرفتی! قیمتش شکست و ۲ امتیاز اعتبار گرفتی!');
+  saveState();
+  hooks.renderHUD();
+  hooks.renderDesk(true);
+}
+
+export function submitOffer() {
+  const cust = state.currentCustomer;
+  if (!cust || cust.leftAngry) return;
+  const car = getCustomerCar(cust);
+  if (!car) return;
+
+  const arch = ARCHETYPES[cust.archetypeId];
+  const offer = Math.round(cust.playerOffer);
+
+  if (cust.type === 'sell' && offer > state.cash) {
+    hooks.showToast('موجودی نقدت برای این پیشنهاد کافی نیست!');
+    AudioFX.playSFX('walkout');
+    return;
+  }
+
+  cust.forcedMood = null;
+  AudioFX.playSFX('click');
+
+  if (cust.type === 'sell') {
+    if (offer >= cust.secretLimit) {
+      cust.dialogue = pick(arch.dialogues.accept);
+      AudioFX.playVoice(cust.archetypeId, 'accept');
+      completeDeal(offer);
+      return;
+    }
+
+    const gapRatio = (cust.secretLimit - offer) / Math.max(90, car.realValue);
+    const loss = gapRatio > 0.25 ? randInt(38, 46) : (gapRatio > 0.12 ? randInt(20, 28) : randInt(10, 16));
+    cust.patience = Math.max(0, cust.patience - loss);
+
+    if (cust.patience <= 0) {
+      handleWalkout(cust, arch);
+      return;
+    }
+
+    const target = Math.max(cust.secretLimit, offer);
+    const step = Math.max(1, Math.round((cust.currentOffer - target) * randFloat(0.26, 0.46)));
+    cust.currentOffer = Math.max(target, cust.currentOffer - step);
+
+    if (cust.currentOffer <= offer) {
+      cust.dialogue = pick(arch.dialogues.accept);
+      AudioFX.playVoice(cust.archetypeId, 'accept');
+      completeDeal(offer);
+      return;
+    }
+
+    cust.sliderMax = cust.currentOffer;
+    cust.playerOffer = clamp(offer, cust.sliderMin, cust.sliderMax);
+    pickCounterDialogue(cust, arch, gapRatio);
+    saveState();
+    hooks.renderDesk();
+    if (gapRatio > 0.25) AudioFX.playVoice(cust.archetypeId, 'insult');
+    if (loss >= 20) hooks.triggerShake();
+  } else {
+    if (offer <= cust.secretLimit) {
+      cust.dialogue = pick(arch.dialogues.accept);
+      AudioFX.playVoice(cust.archetypeId, 'accept');
+      completeDeal(offer);
+      return;
+    }
+
+    const gapRatio = (offer - cust.secretLimit) / Math.max(90, car.realValue);
+    const loss = gapRatio > 0.25 ? randInt(38, 46) : (gapRatio > 0.12 ? randInt(20, 28) : randInt(10, 16));
+    cust.patience = Math.max(0, cust.patience - loss);
+
+    if (cust.patience <= 0) {
+      handleWalkout(cust, arch);
+      return;
+    }
+
+    const target = Math.min(cust.secretLimit, offer);
+    const step = Math.max(1, Math.round((target - cust.currentOffer) * randFloat(0.26, 0.46)));
+    cust.currentOffer = Math.min(target, cust.currentOffer + step);
+
+    if (cust.currentOffer >= offer) {
+      cust.dialogue = pick(arch.dialogues.accept);
+      AudioFX.playVoice(cust.archetypeId, 'accept');
+      completeDeal(offer);
+      return;
+    }
+
+    cust.sliderMin = cust.currentOffer;
+    cust.playerOffer = clamp(offer, cust.sliderMin, cust.sliderMax);
+    pickCounterDialogue(cust, arch, gapRatio);
+    saveState();
+    hooks.renderDesk();
+    if (gapRatio > 0.25) AudioFX.playVoice(cust.archetypeId, 'insult');
+    if (loss >= 20) hooks.triggerShake();
+  }
+}
+
+function pickCounterDialogue(cust, arch, gapRatio) {
+  const pct = (cust.patience / cust.maxPatience) * 100;
+  if (gapRatio > 0.25) cust.dialogue = pick(arch.dialogues.insult);
+  else if (pct < 38) cust.dialogue = pick(arch.dialogues.counterAnnoyed);
+  else cust.dialogue = pick(arch.dialogues.counterCalm);
+}
+
+function handleWalkout(cust, arch) {
+  cust.leftAngry = true;
+  cust.dialogue = pick(arch.dialogues.leave);
+  state.stats.walkouts += 1;
+  state.reputation = clamp(state.reputation - 2, 0, 100);
+  AudioFX.playSFX('walkout');
+  AudioFX.playVoice(cust.archetypeId, 'leave');
+  saveState();
+  hooks.renderHUD();
+  hooks.renderDesk();
+}
+
+export function calmWithTea() {
+  const cust = state.currentCustomer;
+  if (!cust || !cust.leftAngry || cust.calmedWithTea) return;
+  hooks.runAdPreview(() => {
+    cust.calmedWithTea = true;
+    cust.leftAngry = false;
+    cust.patience = Math.min(cust.maxPatience, 40);
+    cust.dialogue = 'دستت درد نکنه بابت چایی داش، یکم آروم شدم. بگو ببینم چند می‌گی؟';
+    AudioFX.playSFX('tea');
+    hooks.showToast('مشتری با چایی تازه آرام شد!');
+    saveState();
+    hooks.renderDesk();
+  });
+}
+
+export function acceptCurrentOffer() {
+  const cust = state.currentCustomer;
+  if (!cust || cust.leftAngry) return;
+  if (cust.type === 'sell' && cust.currentOffer > state.cash) {
+    hooks.showToast('پول نقد کافی برای قبول این قیمت نداری!');
+    return;
+  }
+  AudioFX.playVoice(cust.archetypeId, 'accept');
+  completeDeal(cust.currentOffer);
+}
+
+export function dismissCustomer() {
+  AudioFX.playSFX('click');
+  advanceToNextCustomer();
+}
+
+function completeDeal(finalPrice) {
+  const cust = state.currentCustomer;
+  const car = getCustomerCar(cust);
+  if (!cust || !car) return;
+
+  AudioFX.playSFX('stamp');
+  setTimeout(() => AudioFX.playSFX('cash'), 180);
+  hooks.spawnSparkles();
+
+  let dealSummary;
+  if (cust.type === 'sell') {
+    const wasInspected = car.inspected;
+    car.paidPrice = finalPrice;
+    car.defectsRevealed = true;
+    car.inspected = true;
+    state.garage.push(car);
+    hooks.changeCash(-finalPrice);
+    state.dayLog.buys += 1;
+    state.dayLog.buySpent += finalPrice;
+    state.stats.totalBuys += 1;
+
+    dealSummary = {
+      mode: 'buy_from_customer',
+      car,
+      custName: cust.name,
+      finalPrice,
+      wasInspected,
+      diffVsMarket: car.realValue - finalPrice
+    };
+  } else {
+    const totalCost = car.paidPrice + car.spentUpgrades;
+    const profit = finalPrice - totalCost;
+    state.garage = state.garage.filter((c) => c.uid !== car.uid);
+    hooks.changeCash(finalPrice);
+    state.dayLog.sells += 1;
+    state.dayLog.sellEarned += finalPrice;
+    state.stats.totalSells += 1;
+    state.stats.totalProfit += profit;
+    if (profit > state.stats.bestDealProfit) state.stats.bestDealProfit = profit;
+
+    let repDelta = 0;
+    if (car.defects.length === 0 && car.washed) repDelta = 5;
+    else if (car.defects.length === 0) repDelta = 2;
+    else if (cust.archetypeId === 'elder' || cust.archetypeId === 'vip') repDelta = -4;
+    state.reputation = clamp(state.reputation + repDelta, 0, 100);
+
+    dealSummary = {
+      mode: 'sell_to_customer',
+      car,
+      custName: cust.name,
+      finalPrice,
+      totalCost,
+      profit,
+      repDelta
+    };
+  }
+
+  state.currentCustomer = null;
+  saveState();
+  hooks.renderHUD();
+  hooks.renderGarage();
+  hooks.renderShop();
+  hooks.openContractModal(dealSummary);
+}
+
+export function advanceToNextCustomer() {
+  state.customerIndex += 1;
+  if (state.customerIndex >= state.customersPerDay) {
+    openEndOfDay();
+  } else {
+    state.currentCustomer = spawnCustomer(state);
+    AudioFX.playSFX('bell');
+    AudioFX.playVoice(state.currentCustomer.archetypeId, 'greet');
+    saveState();
+    hooks.renderAll();
+  }
+}
+
+function syncActiveBuyerValuation(car) {
+  const cust = state.currentCustomer;
+  if (!cust || cust.type !== 'buy' || cust.carUid !== car.uid || cust.leftAngry) return;
+  const oldReal = Math.max(1, cust._lastRealValue || car.realValue);
+  recalcCarValues(car, state);
+  const ratio = car.realValue / oldReal;
+  if (ratio > 1.01) {
+    cust.secretLimit = Math.round(cust.secretLimit * ratio);
+    cust.currentOffer = Math.round(cust.currentOffer * ratio);
+    cust.sliderMin = cust.currentOffer;
+    cust.sliderMax = Math.round(Math.max(cust.currentOffer * 1.6, car.realValue * 1.55));
+    cust.playerOffer = clamp(Math.round(cust.playerOffer * ratio), cust.sliderMin, cust.sliderMax);
+  }
+  cust._lastRealValue = car.realValue;
+}
+
+export function washCar(uid) {
+  const car = state.garage.find((c) => c.uid === uid);
+  if (!car || car.washed) return;
+  const cost = getWashCost(state);
+  if (state.cash < cost) {
+    hooks.showToast('پول نقد برای کارواش کافی نیست!');
+    return;
+  }
+  if (state.currentCustomer?.carUid === uid) state.currentCustomer._lastRealValue = car.realValue;
+  hooks.changeCash(-cost);
+  car.washed = true;
+  car.spentUpgrades += cost;
+  state.dayLog.extraSpent += cost;
+  recalcCarValues(car, state);
+  syncActiveBuyerValuation(car);
+  AudioFX.playSFX('wash');
+  hooks.showToast(`${car.modelName} برق افتاد و ارزشش بالا رفت!`);
+  saveState();
+  hooks.renderAll();
+}
+
+export function repairDefect(uid, defectId) {
+  const car = state.garage.find((c) => c.uid === uid);
+  if (!car) return;
+  const idx = car.defects.findIndex((d) => d.id === defectId && d.repairable);
+  if (idx === -1) return;
+  const def = car.defects[idx];
+  const cost = getRepairCost(def.repairCost, state);
+  if (state.cash < cost) {
+    hooks.showToast('موجودی برای این تعمیر کافی نیست!');
+    return;
+  }
+  if (state.currentCustomer?.carUid === uid) state.currentCustomer._lastRealValue = car.realValue;
+  hooks.changeCash(-cost);
+  car.spentUpgrades += cost;
+  state.dayLog.extraSpent += cost;
+  car.defects.splice(idx, 1);
+  recalcCarValues(car, state);
+  syncActiveBuyerValuation(car);
+  AudioFX.playSFX('repair');
+  hooks.showToast(`«${def.label}» برطرف شد!`);
+  saveState();
+  hooks.renderAll();
+}
+
+export function repairAllDefects(uid) {
+  const car = state.garage.find((c) => c.uid === uid);
+  if (!car) return;
+  const repairables = car.defects.filter((d) => d.repairable);
+  if (!repairables.length) return;
+  const total = repairables.reduce((s, d) => s + getRepairCost(d.repairCost, state), 0);
+  if (state.cash < total) {
+    hooks.showToast('موجودی برای تعمیر کامل کافی نیست!');
+    return;
+  }
+  if (state.currentCustomer?.carUid === uid) state.currentCustomer._lastRealValue = car.realValue;
+  hooks.changeCash(-total);
+  car.spentUpgrades += total;
+  state.dayLog.extraSpent += total;
+  car.defects = car.defects.filter((d) => !d.repairable);
+  recalcCarValues(car, state);
+  syncActiveBuyerValuation(car);
+  AudioFX.playSFX('repair');
+  hooks.showToast(`همه‌ی عیب‌های قابل‌تعمیر ${car.modelName} رفع شد!`);
+  saveState();
+  hooks.renderAll();
+}
+
+export function upgradeShop() {
+  const next = SHOP_LEVELS.find((l) => l.level === state.shopLevel + 1);
+  if (!next) return;
+  if (state.cash < next.cost) {
+    hooks.showToast('سرمایه کافی برای ارتقای نمایشگاه نداری!');
+    return;
+  }
+  hooks.changeCash(-next.cost);
+  state.shopLevel = next.level;
+  state.reputation = clamp(state.reputation + 10, 0, 100);
+  AudioFX.playSFX('cash');
+  hooks.spawnSparkles();
+  hooks.showToast(`تبریک! بنگاه به سطح ${faNum(next.level)} (${next.tierTitle}) ارتقا یافت!`);
+  saveState();
+  hooks.renderAll();
+}
+
+export function upgradeGarage() {
+  const next = GARAGE_LEVELS.find((g) => g.level === state.garageLevel + 1);
+  if (!next) return;
+  if (state.cash < next.cost) {
+    hooks.showToast('سرمایه کافی برای گسترش پارکینگ نداری!');
+    return;
+  }
+  hooks.changeCash(-next.cost);
+  state.garageLevel = next.level;
+  AudioFX.playSFX('cash');
+  hooks.showToast(`ظرفیت پارکینگ به ${faNum(next.capacity)} خودرو افزایش یافت!`);
+  saveState();
+  hooks.renderAll();
+}
+
+export function hireStaff(staffId) {
+  const cfg = STAFF_UPGRADES.find((u) => u.id === staffId);
+  if (!cfg || state.staff[staffId]) return;
+  if (state.cash < cfg.cost) {
+    hooks.showToast('موجودی برای این استخدام کافی نیست!');
+    return;
+  }
+  hooks.changeCash(-cfg.cost);
+  state.staff[staffId] = true;
+  AudioFX.playSFX('cash');
+  hooks.showToast(`${cfg.name} فعال شد!`);
+  saveState();
+  hooks.renderAll();
+}
+
+export function openEndOfDay() {
+  state.dayEnded = true;
+  state.currentCustomer = null;
+  AudioFX.playSFX('bell');
+  saveState();
+  hooks.openDayEndModal();
+}
+
+export function payLoan() {
+  if (state.loanDebt <= 0 || state.cash < state.loanDebt) return;
+  const amt = state.loanDebt;
+  state.loanDebt = 0;
+  hooks.changeCash(-amt);
+  AudioFX.playSFX('cash');
+  hooks.showToast('وام اضطراری کاملاً تسویه شد!');
+  saveState();
+  if (state.dayEnded) hooks.openDayEndModal();
+  hooks.renderShop();
+}
+
+export function takeEmergencyLoan() {
+  if (state.loanDebt > 0) return;
+  state.loanDebt = LOAN_REPAY;
+  hooks.changeCash(LOAN_AMOUNT);
+  AudioFX.playSFX('cash');
+  hooks.showToast(`وام ${faNum(LOAN_AMOUNT)} میلیونی واریز شد!`);
+  saveState();
+  hooks.openDayEndModal();
+  hooks.renderShop();
+}
+
+export function quickAuctionCar(uid) {
+  const car = state.garage.find((c) => c.uid === uid);
+  if (!car) return;
+  const price = Math.max(60, Math.round(car.realValue * 0.75));
+  const profit = price - (car.paidPrice + car.spentUpgrades);
+  state.garage = state.garage.filter((c) => c.uid !== uid);
+  hooks.changeCash(price);
+  state.dayLog.sells += 1;
+  state.dayLog.sellEarned += price;
+  state.stats.totalSells += 1;
+  state.stats.totalProfit += profit;
+  AudioFX.playSFX('stamp');
+  hooks.showToast(`${car.modelName} به قیمت فوری ${faMillion(price)} حراج شد.`);
+  saveState();
+  hooks.renderGarage();
+  hooks.openDayEndModal();
+}
+
+export function startNextDay() {
+  const rent = getDailyRent(state);
+  if (state.cash < rent) return;
+  hooks.changeCash(-rent);
+  state.stats.totalProfit -= rent;
+  state.day += 1;
+  state.customersPerDay = randInt(4, 5);
+  state.customerIndex = 0;
+  state.hadBuyerToday = false;
+  state.dayEnded = false;
+  state.newspaperReadToday = false;
+  state.dayLog = { buys: 0, buySpent: 0, sells: 0, sellEarned: 0, extraSpent: 0 };
+
+  const news = pick(MARKET_NEWS);
+  state.dailyNewsId = news.id;
+  state.garage.forEach((c) => recalcCarValues(c, state));
+  state.currentCustomer = spawnCustomer(state);
+
+  saveState();
+  hooks.renderAll();
+  hooks.openNewspaperModal(true);
+}

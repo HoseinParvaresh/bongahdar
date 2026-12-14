@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>بنگاه‌دار</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <!-- هشدار چرخش گوشی به حالت افقی -->
+    <div class="rotate-overlay" id="rotateOverlay">
+      <div class="rotate-box">
+        <div class="rotate-phone-ico"></div>
+        <h3>گوشی را افقی بچرخانید</h3>
+        <p>
+          بازی بنگاه‌دار برای تجربه بهتر در حالت افقی (Landscape) طراحی شده است.
+        </p>
+        <button class="gbtn gbtn-gold" id="btnDismissRotate">
+          ادامه در همین حالت
+        </button>
+      </div>
+    </div>
+
+    <!-- قاب اصلی بازی موبایلی افقی -->
+    <div class="game-viewport" id="appRoot">
+      <div class="sparkle-layer" id="sparkleLayer"></div>
+
+      <!-- نوار شناور بالای بازی (HUD) -->
+      <header class="game-hud" id="gameHud"></header>
+
+      <!-- صحنه اصلی بازی -->
+      <main class="game-canvas">
+        <section class="scene active" id="scene-desk"></section>
+        <section class="scene" id="scene-garage"></section>
+        <section class="scene" id="scene-shop"></section>
+      </main>
+
+      <!-- پیام شناور سریع -->
+      <div class="toast" id="toast"></div>
+
+      <!-- مودال خوش‌آمدگویی و انتخاب اسم بنگاه -->
+      <div class="modal-backdrop" id="modalWelcome">
+        <div class="welcome-board" id="modalWelcomeBody"></div>
+      </div>
+
+      <!-- مودال روزنامه صبحگاهی -->
+      <div class="modal-backdrop" id="modalNewspaper">
+        <div class="newspaper-sheet" id="modalNewspaperBody"></div>
+      </div>
+
+      <!-- مودال قولنامه معامله -->
+      <div class="modal-backdrop" id="modalContract">
+        <div class="modal-paper" id="modalContractBody"></div>
+      </div>
+
+      <!-- مودال پایان روز / دخل‌وخرج / ورشکستگی -->
+      <div class="modal-backdrop" id="modalDayEnd">
+        <div class="modal-paper" id="modalDayEndBody"></div>
+      </div>
+
+      <!-- مودال شبیه‌ساز تبلیغ جایزه‌دار -->
+      <div class="modal-backdrop" id="modalAd">
+        <div class="modal-paper" style="text-align: center; max-width: 420px">
+          <h3 class="modal-title">پیش‌نمایش تبلیغ جایزه‌دار</h3>
+          <p
+            style="
+              font-size: 0.8rem;
+              font-weight: 700;
+              color: var(--ink-muted);
+              margin: 2px 0;
+            "
+          >
+            در نسخه منتشرشده روی کافه‌بازار و مایکت، اینجا یک ویدیوی کوتاه
+            تبلیغاتی پخش می‌شود.
+          </p>
+          <div class="ad-progress-track">
+            <div class="ad-progress-fill" id="adProgressFill"></div>
+          </div>
+          <div
+            style="
+              font-size: 0.78rem;
+              font-weight: 800;
+              color: var(--teal-dark);
+            "
+            id="adStatusText"
+          >
+            در حال دریافت جایزه...
+          </div>
+        </div>
+      </div>
+
+      <!-- مودال تایید شروع مجدد -->
+      <div class="modal-backdrop" id="modalConfirmReset">
+        <div class="modal-paper" style="text-align: center; max-width: 390px">
+          <h3 class="modal-title">شروع مجدد بازی</h3>
+          <p
+            style="
+              margin: 4px 0;
+              font-size: 0.83rem;
+              font-weight: 700;
+              line-height: 1.65;
+            "
+          >
+            کل پیشرفت و اسم بنگاه فعلی پاک می‌شود و از روز ۱ با ۴۲۰ میلیون
+            سرمایه دوباره شروع می‌کنی. مطمئنی؟
+          </p>
+          <div
+            style="
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 8px;
+              margin-top: 6px;
+            "
+          >
+            <button class="gbtn gbtn-red" id="btnConfirmResetYes">
+              بله، از نو!
+            </button>
+            <button class="gbtn gbtn-wood" id="btnConfirmResetNo">
+              انصراف
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,5 +1,15 @@
-import { ARCHETYPES, SHOP_LEVELS, GARAGE_LEVELS, STAFF_UPGRADES, MARKET_NEWS, LOAN_AMOUNT, LOAN_REPAY } from './data.js';
-import { computeLoanInterest } from './logic.js';
+import {
+  CITIES,
+  GARAGE_LEVELS,
+  STAFF_UPGRADES,
+  MARKET_NEWS,
+  LOAN_AMOUNT,
+  LOAN_REPAY
+} from './data.js';
+import {
+  computeLoanInterest,
+  canRelocateToNextCity
+} from './logic.js';
 import { AudioFX } from './audio.js';
 import {
   state,
@@ -11,6 +21,9 @@ import {
   randFloat,
   pick,
   clamp,
+  getCityConfig,
+  getNextNeighborhoodConfig,
+  getCityDialogues,
   getCustomerCar,
   getEngineTestCost,
   getCalmTeaCost,
@@ -60,11 +73,10 @@ export function testEngine() {
   car.engineTested = true;
   const hasMechIssue = car.defects.some((d) => d.engineClue);
 
+  AudioFX.playEngineSound(car.modelId, hasMechIssue);
   if (hasMechIssue) {
-    AudioFX.playSFX('engine_bad');
     hooks.showToast('صدای موتور ریپ می‌زنه و تق‌تق می‌کنه! مشکوک به عیب فنی!');
   } else {
-    AudioFX.playSFX('engine_good');
     hooks.showToast('موتور نرم و بی‌صدا استارت خورد!');
   }
 
@@ -106,10 +118,10 @@ export function confrontSeller() {
   const car = cust.carData;
   if (!car.inspected) return;
 
-  const arch = ARCHETYPES[cust.archetypeId];
+  const dialogues = getCityDialogues(cust.archetypeId, state);
   cust.confronted = true;
   cust.forcedMood = 'shocked';
-  cust.dialogue = pickDialogue(arch.dialogues.caught, cust.dialogue);
+  cust.dialogue = pickDialogue(dialogues.caught, cust.dialogue);
 
   cust.secretLimit = Math.max(70, Math.min(Math.round(car.realValue * 0.96), Math.round(cust.secretLimit * 0.88)));
   const droppedOffer = Math.max(cust.secretLimit + 6, Math.round(cust.currentOffer * 0.80));
@@ -136,7 +148,7 @@ export function submitOffer() {
   const car = getCustomerCar(cust);
   if (!car) return;
 
-  const arch = ARCHETYPES[cust.archetypeId];
+  const dialogues = getCityDialogues(cust.archetypeId, state);
   const offer = Math.round(cust.playerOffer);
 
   if (cust.type === 'sell' && offer > state.cash) {
@@ -150,7 +162,7 @@ export function submitOffer() {
 
   if (cust.type === 'sell') {
     if (offer >= cust.secretLimit) {
-      cust.dialogue = pickDialogue(arch.dialogues.accept, cust.dialogue);
+      cust.dialogue = pickDialogue(dialogues.accept, cust.dialogue);
       AudioFX.playVoice(cust, 'accept', cust.dialogue);
       completeDeal(offer);
       return;
@@ -161,7 +173,7 @@ export function submitOffer() {
     cust.patience = Math.max(0, cust.patience - loss);
 
     if (cust.patience <= 0) {
-      handleWalkout(cust, arch);
+      handleWalkout(cust, dialogues);
       return;
     }
 
@@ -170,7 +182,7 @@ export function submitOffer() {
     cust.currentOffer = Math.max(target, cust.currentOffer - step);
 
     if (cust.currentOffer <= offer) {
-      cust.dialogue = pickDialogue(arch.dialogues.accept, cust.dialogue);
+      cust.dialogue = pickDialogue(dialogues.accept, cust.dialogue);
       AudioFX.playVoice(cust, 'accept', cust.dialogue);
       completeDeal(offer);
       return;
@@ -178,14 +190,14 @@ export function submitOffer() {
 
     cust.sliderMax = cust.currentOffer;
     cust.playerOffer = clamp(offer, cust.sliderMin, cust.sliderMax);
-    const voiceMood = pickCounterDialogue(cust, arch, gapRatio);
+    const voiceMood = pickCounterDialogue(cust, dialogues, gapRatio);
     saveState();
     hooks.renderDesk();
     AudioFX.playVoice(cust, voiceMood, cust.dialogue);
     if (loss >= 20) hooks.triggerShake();
   } else {
     if (offer <= cust.secretLimit) {
-      cust.dialogue = pickDialogue(arch.dialogues.accept, cust.dialogue);
+      cust.dialogue = pickDialogue(dialogues.accept, cust.dialogue);
       AudioFX.playVoice(cust, 'accept', cust.dialogue);
       completeDeal(offer);
       return;
@@ -196,7 +208,7 @@ export function submitOffer() {
     cust.patience = Math.max(0, cust.patience - loss);
 
     if (cust.patience <= 0) {
-      handleWalkout(cust, arch);
+      handleWalkout(cust, dialogues);
       return;
     }
 
@@ -205,7 +217,7 @@ export function submitOffer() {
     cust.currentOffer = Math.min(target, cust.currentOffer + step);
 
     if (cust.currentOffer >= offer) {
-      cust.dialogue = pickDialogue(arch.dialogues.accept, cust.dialogue);
+      cust.dialogue = pickDialogue(dialogues.accept, cust.dialogue);
       AudioFX.playVoice(cust, 'accept', cust.dialogue);
       completeDeal(offer);
       return;
@@ -213,7 +225,7 @@ export function submitOffer() {
 
     cust.sliderMin = cust.currentOffer;
     cust.playerOffer = clamp(offer, cust.sliderMin, cust.sliderMax);
-    const voiceMood = pickCounterDialogue(cust, arch, gapRatio);
+    const voiceMood = pickCounterDialogue(cust, dialogues, gapRatio);
     saveState();
     hooks.renderDesk();
     AudioFX.playVoice(cust, voiceMood, cust.dialogue);
@@ -221,23 +233,23 @@ export function submitOffer() {
   }
 }
 
-function pickCounterDialogue(cust, arch, gapRatio) {
+function pickCounterDialogue(cust, dialogues, gapRatio) {
   const pct = (cust.patience / cust.maxPatience) * 100;
   if (gapRatio > 0.25) {
-    cust.dialogue = pickDialogue(arch.dialogues.insult, cust.dialogue);
+    cust.dialogue = pickDialogue(dialogues.insult, cust.dialogue);
     return 'insult';
   }
   if (pct < 38) {
-    cust.dialogue = pickDialogue(arch.dialogues.counterAnnoyed, cust.dialogue);
+    cust.dialogue = pickDialogue(dialogues.counterAnnoyed, cust.dialogue);
     return 'counterAnnoyed';
   }
-  cust.dialogue = pickDialogue(arch.dialogues.counterCalm, cust.dialogue);
+  cust.dialogue = pickDialogue(dialogues.counterCalm, cust.dialogue);
   return 'counterCalm';
 }
 
-function handleWalkout(cust, arch) {
+function handleWalkout(cust, dialogues) {
   cust.leftAngry = true;
-  cust.dialogue = pickDialogue(arch.dialogues.leave, cust.dialogue);
+  cust.dialogue = pickDialogue(dialogues.leave, cust.dialogue);
   state.stats.walkouts += 1;
   state.reputation = clamp(state.reputation - 2, 0, 100);
   AudioFX.playSFX('walkout');
@@ -260,12 +272,12 @@ export function calmWithTea() {
   state.dayLog.extraSpent += cost;
   state.stats.totalProfit -= cost;
 
-  const arch = ARCHETYPES[cust.archetypeId];
+  const dialogues = getCityDialogues(cust.archetypeId, state);
   cust.calmedWithTea = true;
   cust.leftAngry = false;
   cust.patience = Math.min(cust.maxPatience, 42);
-  cust.dialogue = arch?.dialogues?.teaCalmed
-    ? pickDialogue(arch.dialogues.teaCalmed, cust.dialogue)
+  cust.dialogue = dialogues?.teaCalmed
+    ? pickDialogue(dialogues.teaCalmed, cust.dialogue)
     : 'دستت درد نکنه بابت این چایی داغ، یکم آروم شدم. بگو ببینم چند می‌گی؟';
 
   AudioFX.playSFX('tea');
@@ -282,8 +294,8 @@ export function acceptCurrentOffer() {
     hooks.showToast('پول نقد کافی برای قبول این قیمت نداری!');
     return;
   }
-  const arch = ARCHETYPES[cust.archetypeId];
-  cust.dialogue = pickDialogue(arch.dialogues.accept, cust.dialogue);
+  const dialogues = getCityDialogues(cust.archetypeId, state);
+  cust.dialogue = pickDialogue(dialogues.accept, cust.dialogue);
   AudioFX.playVoice(cust, 'accept', cust.dialogue);
   completeDeal(cust.currentOffer);
 }
@@ -388,9 +400,9 @@ function syncActiveBuyerValuation(car) {
     cust.playerOffer = clamp(Math.round(cust.playerOffer * mult), cust.sliderMin, cust.sliderMax);
     if (isNowMint && !cust._mintBoosted) {
       cust._mintBoosted = true;
-      const arch = ARCHETYPES[cust.archetypeId];
-      if (arch?.dialogues?.buyExcited) {
-        cust.dialogue = pickDialogue(arch.dialogues.buyExcited, cust.dialogue);
+      const dialogues = getCityDialogues(cust.archetypeId, state);
+      if (dialogues?.buyExcited) {
+        cust.dialogue = pickDialogue(dialogues.buyExcited, cust.dialogue);
       }
     }
   }
@@ -466,10 +478,11 @@ export function repairAllDefects(uid) {
 }
 
 export function upgradeShop() {
-  const next = SHOP_LEVELS.find((l) => l.level === state.shopLevel + 1);
+  const next = getNextNeighborhoodConfig(state);
+  const city = getCityConfig(state);
   if (!next) return;
   if (state.cash < next.cost) {
-    hooks.showToast('سرمایه کافی برای ارتقای نمایشگاه نداری!');
+    hooks.showToast('سرمایه کافی برای انتقال به محله جدید نداری!');
     return;
   }
   hooks.changeCash(-next.cost);
@@ -477,7 +490,32 @@ export function upgradeShop() {
   state.reputation = clamp(state.reputation + 10, 0, 100);
   AudioFX.playSFX('cash');
   hooks.spawnSparkles();
-  hooks.showToast(`تبریک! بنگاه به سطح ${faNum(next.level)} (${next.tierTitle}) ارتقا یافت!`);
+  hooks.showToast(`تبریک! شعبه جدیدت در محله «${next.name}» ${city.name} افتتاح شد!`);
+  saveState();
+  hooks.renderAll();
+}
+
+export function relocateToNextCity() {
+  const check = canRelocateToNextCity(CITIES, state);
+  if (!check.ready || !check.nextCity) {
+    if (check.reason) hooks.showToast(check.reason);
+    return;
+  }
+  const nextCity = check.nextCity;
+  hooks.changeCash(-nextCity.relocationCost);
+  state.cityId = nextCity.id;
+  state.shopLevel = 1;
+  state.reputation = clamp(state.reputation + 15, 0, 100);
+  state.garage.forEach((c) => recalcCarValues(c, state));
+  // با انتقال به شهر جدید، مشتری فعلی با مشتری محلی همان شهر و محله جایگزین می‌شود
+  if (!state.dayEnded) {
+    state.currentCustomer = spawnCustomer(state);
+  }
+
+  AudioFX.playSFX('cash');
+  hooks.spawnSparkles();
+  const firstHood = nextCity.neighborhoods[0];
+  hooks.showToast(`خوش اومدی به ${nextCity.name}! بنگاهت در محله «${firstHood.name}» باز شد!`);
   saveState();
   hooks.renderAll();
 }

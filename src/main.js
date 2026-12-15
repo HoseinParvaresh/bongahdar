@@ -1,13 +1,14 @@
 import './style.css';
 import { AudioFX } from './audio.js';
 import { state, initState, resetState, saveState, faMillion, randInt, randFloat, pick } from './state.js';
-import { registerGameHooks } from './bargain.js';
+import { registerGameHooks, openEndOfDay } from './bargain.js';
 import {
   renderHUD,
   renderDesk,
   renderGarage,
   renderShop,
   renderSettingsModal,
+  renderConfirmCloseShopModal,
   renderWelcomeModal,
   renderNewspaperModal,
   renderTutorialModal,
@@ -23,7 +24,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
 }
 
 function changeCash(delta) {
@@ -81,11 +82,20 @@ function openSettingsModal() {
   });
 }
 
+function requestCloseShop() {
+  if (state.dayEnded || state.gameOver) {
+    openEndOfDay();
+    return;
+  }
+  renderConfirmCloseShopModal(() => openEndOfDay());
+}
+
 function refreshHUD() {
   renderHUD({
     activeScene,
     onSwitchScene: switchScene,
     onOpenNews: () => renderNewspaperModal(false),
+    onRequestCloseShop: requestCloseShop,
     onOpenSettings: openSettingsModal
   });
 }
@@ -110,6 +120,7 @@ function openResetModal() {
 function handleResetConfirmed() {
   AudioFX.playSFX('click');
   document.getElementById('modalConfirmReset').classList.remove('open');
+  document.getElementById('modalConfirmCloseShop').classList.remove('open');
   document.getElementById('modalSettings').classList.remove('open');
   document.getElementById('modalDayEnd').classList.remove('open');
   document.getElementById('modalContract').classList.remove('open');
@@ -181,6 +192,16 @@ if (settingsModalEl) {
     if (e.target === settingsModalEl) {
       AudioFX.playSFX('click');
       settingsModalEl.classList.remove('open');
+    }
+  });
+}
+
+const closeShopModalEl = document.getElementById('modalConfirmCloseShop');
+if (closeShopModalEl) {
+  closeShopModalEl.addEventListener('click', (e) => {
+    if (e.target === closeShopModalEl) {
+      AudioFX.playSFX('click');
+      closeShopModalEl.classList.remove('open');
     }
   });
 }

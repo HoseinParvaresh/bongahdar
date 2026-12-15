@@ -15,19 +15,24 @@ import {
   pickNonRepeating,
   getSliderRiskMode,
   computeLoanInterest,
+  getCityById,
+  getNextCityConfig,
+  canRelocateToNextCity,
   normalizeLoadedState
 } from './logic.js';
 import {
   ASSETS,
+  CAR_MODELS,
   DEFECT_POOL,
-  SHOP_LEVELS,
-  ARCHETYPES,
+  CITIES,
+  DIALECT_DIALOGUES,
+  STAFF_UPGRADES,
+  GARAGE_LEVELS,
   MARKET_NEWS,
   LOAN_AMOUNT,
   LOAN_REPAY,
   TUTORIAL_STEPS
 } from './data.js';
-import { generateCharacterAppearance, renderCharacterSVG } from './characterRenderer.js';
 
 test('escapeHtml neutralizes HTML and attribute injection characters', () => {
   assert.equal(escapeHtml('اتوگالری "اعتماد" <script>'), 'اتوگالری &quot;اعتماد&quot; &lt;script&gt;');
@@ -53,10 +58,11 @@ test('formatPrice and formatCompactPrice format millions and billions cleanly in
   assert.equal(formatCompactPrice(2560), '۲٫۵۶ میلیارد');
 });
 
-test('cash-only engine test and calming tea costs respect staff upgrades', () => {
+test('engine test is 1M and tea cost is 3M base (1M with teaBoy)', () => {
   assert.equal(getEngineTestCost(), BASE_ENGINE_TEST_COST);
   assert.equal(BASE_ENGINE_TEST_COST, 1);
-  assert.equal(getTeaCost({ teaBoy: false }), BASE_TEA_COST);
+  assert.equal(BASE_TEA_COST, 3);
+  assert.equal(getTeaCost({ teaBoy: false }), 3);
   assert.equal(getTeaCost({ teaBoy: true }), STAFF_TEA_COST);
   assert.ok(STAFF_TEA_COST < BASE_TEA_COST);
 });
@@ -69,21 +75,54 @@ test('pickNonRepeating avoids repeating the previous line when alternatives exis
   assert.equal(pickNonRepeating(['تنها'], 'تنها'), 'تنها');
 });
 
-test('modular character generator produces valid male and female SVG avatars across moods', () => {
-  const moods = ['happy', 'neutral', 'angry', 'shocked'];
-  for (const archId of Object.keys(ARCHETYPES)) {
-    const maleApp = generateCharacterAppearance(archId, 'male');
-    const femaleApp = generateCharacterAppearance(archId, 'female');
-    assert.equal(maleApp.gender, 'male');
-    assert.equal(femaleApp.gender, 'female');
-    assert.ok(ARCHETYPES[archId].maleNames.length >= 4);
-    assert.ok(ARCHETYPES[archId].femaleNames.length >= 4);
+test('multi-city progression supports Bushehr -> Shiraz relocation after level 3 and locks upcoming cities', () => {
+  const bushehr = getCityById(CITIES, 'bushehr');
+  const shiraz = getCityById(CITIES, 'shiraz');
+  assert.equal(bushehr.name, 'بوشهر');
+  assert.equal(bushehr.neighborhoods.length, 3);
+  assert.equal(shiraz.name, 'شیراز');
+  assert.equal(shiraz.neighborhoods.length, 3);
+  assert.equal(getNextCityConfig(CITIES, 'bushehr').id, 'shiraz');
+  assert.equal(getNextCityConfig(CITIES, 'shiraz').comingSoon, true);
 
-    for (const mood of moods) {
-      const mSvg = renderCharacterSVG(maleApp, mood);
-      const fSvg = renderCharacterSVG(femaleApp, mood);
-      assert.ok(mSvg.includes('<svg') && mSvg.includes('</svg>'));
-      assert.ok(fSvg.includes('<svg') && fSvg.includes('</svg>'));
+  const lockedByLevel = canRelocateToNextCity(CITIES, { cityId: 'bushehr', shopLevel: 2, cash: 5000 });
+  assert.equal(lockedByLevel.ready, false);
+  assert.ok(lockedByLevel.reason.includes('عاشوری'));
+
+  const lockedByCash = canRelocateToNextCity(CITIES, { cityId: 'bushehr', shopLevel: 3, cash: 400 });
+  assert.equal(lockedByCash.ready, false);
+
+  const readyToMove = canRelocateToNextCity(CITIES, { cityId: 'bushehr', shopLevel: 3, cash: 1500 });
+  assert.equal(readyToMove.ready, true);
+  assert.equal(readyToMove.nextCity.id, 'shiraz');
+
+  const shirazNext = canRelocateToNextCity(CITIES, { cityId: 'shiraz', shopLevel: 3, cash: 9000 });
+  assert.equal(shirazNext.ready, false);
+  assert.equal(shirazNext.comingSoon, true);
+});
+
+test('every active city and neighborhood defines distinct characters and dialect dialogue packs', () => {
+  const activeCities = CITIES.filter((c) => !c.comingSoon);
+  assert.equal(activeCities.length, 2);
+
+  for (const city of activeCities) {
+    const pack = DIALECT_DIALOGUES[city.dialect];
+    assert.ok(pack, `Missing dialect pack: ${city.dialect}`);
+    for (const archId of ['elder', 'dealer', 'youth', 'urgent', 'vip']) {
+      assert.ok(pack[archId]?.sellClean?.length >= 2, `Missing sellClean for ${city.id}/${archId}`);
+      assert.ok(pack[archId]?.accept?.length >= 1, `Missing accept for ${city.id}/${archId}`);
+      assert.ok(pack[archId]?.teaCalmed?.length >= 1, `Missing teaCalmed for ${city.id}/${archId}`);
+    }
+
+    const seenNeighborhoodNames = new Set();
+    for (const hood of city.neighborhoods) {
+      assert.ok(hood.name, 'Neighborhood has name');
+      assert.equal(seenNeighborhoodNames.has(hood.name), false);
+      seenNeighborhoodNames.add(hood.name);
+      assert.ok(hood.characters?.elder?.length >= 1);
+      assert.ok(hood.characters?.dealer?.length >= 1);
+      assert.ok(hood.characters?.youth?.length >= 1);
+      assert.ok(hood.characters?.urgent?.length >= 1);
     }
   }
 });
@@ -104,24 +143,50 @@ test('defect pool keeps repaint non-repairable and bodywork PDR repairable', () 
   const chassis = DEFECT_POOL.find((d) => d.id === 'chassis');
   const oil = DEFECT_POOL.find((d) => d.id === 'oil');
 
-  assert.ok(repaint, 'repaint defect exists');
-  assert.equal(repaint.repairable, false, 'full repaint cannot be repaired back to factory paint');
-  assert.ok(bodywork, 'bodywork PDR defect exists');
-  assert.equal(bodywork.repairable, true, 'minor scratches/PDR can be repaired');
+  assert.ok(repaint);
+  assert.equal(repaint.repairable, false);
+  assert.ok(bodywork);
+  assert.equal(bodywork.repairable, true);
   assert.ok(bodywork.repairCost > 0);
   assert.equal(chassis.repairable, false);
   assert.equal(oil.engineClue, true);
 });
 
-test('all referenced visual, icon, newspaper, and BGM assets exist on disk', () => {
+test('all referenced visual, upgrade, city bg, character PNG, car PNG, icon, newspaper, and BGM assets exist on disk', () => {
   const publicDir = path.resolve('public');
+  const moods = ['neutral', 'happy', 'angry', 'shocked'];
 
   const bgmRel = decodeURIComponent(ASSETS.bgm.replace(/^\.\//, ''));
   assert.equal(fs.existsSync(path.join(publicDir, bgmRel)), true, `BGM missing: ${bgmRel}`);
 
-  for (const level of SHOP_LEVELS) {
-    const bgRel = ASSETS.background(level.level).replace(/^\.\//, '');
-    assert.equal(fs.existsSync(path.join(publicDir, bgRel)), true, `Background missing: ${bgRel}`);
+  for (const city of CITIES) {
+    if (city.previewImage) {
+      const rel = city.previewImage.replace(/^\.\//, '');
+      assert.equal(fs.existsSync(path.join(publicDir, rel)), true, `City preview missing: ${rel}`);
+    }
+    if (city.comingSoon) continue;
+    for (const hood of city.neighborhoods) {
+      const bgRel = hood.bg.replace(/^\.\//, '');
+      assert.equal(fs.existsSync(path.join(publicDir, bgRel)), true, `Neighborhood bg missing: ${bgRel}`);
+      for (const variants of Object.values(hood.characters || {})) {
+        for (const sp of variants) {
+          for (const mood of moods) {
+            const charRel = ASSETS.character(sp.id, mood).replace(/^\.\//, '');
+            assert.equal(fs.existsSync(path.join(publicDir, charRel)), true, `Character PNG missing: ${charRel}`);
+          }
+        }
+      }
+    }
+  }
+
+  for (const u of [...STAFF_UPGRADES, ...GARAGE_LEVELS]) {
+    const rel = u.image.replace(/^\.\//, '');
+    assert.equal(fs.existsSync(path.join(publicDir, rel)), true, `Upgrade image missing: ${rel}`);
+  }
+
+  for (const car of CAR_MODELS) {
+    const carRel = ASSETS.car(car.id).replace(/^\.\//, '');
+    assert.equal(fs.existsSync(path.join(publicDir, carRel)), true, `Car PNG missing: ${carRel}`);
   }
 
   for (const news of MARKET_NEWS) {
@@ -147,18 +212,23 @@ test('tutorial has 3 concise steps without ad references', () => {
   }
 });
 
-test('normalizeLoadedState migrates legacy save safely and strips obsolete ad fields', () => {
+test('normalizeLoadedState migrates legacy save to Bushehr and strips obsolete Phase 2 and ad fields', () => {
   const legacy = {
     cash: 500,
     day: 3,
     shopName: '  ستاره  ',
     adInspectsUsedToday: 2,
+    specialOrder: { id: 'old' },
+    claimedAchievements: ['first_deal'],
     garage: [],
     stats: { totalBuys: 2, totalSells: 1 }
   };
   const migrated = normalizeLoadedState(legacy);
+  assert.equal(migrated.cityId, 'bushehr');
   assert.equal(migrated.shopName, 'ستاره');
   assert.equal('adInspectsUsedToday' in migrated, false);
+  assert.equal('specialOrder' in migrated, false);
+  assert.equal('claimedAchievements' in migrated, false);
   assert.equal(migrated.tutorialDone, true);
   assert.equal(migrated.hasStarted, true);
   assert.deepEqual(migrated.staff, { teaBoy: false, expert: false, mechanic: false });

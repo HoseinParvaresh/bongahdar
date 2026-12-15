@@ -177,7 +177,7 @@ body {
   box-shadow:
     0 3px 10px rgba(0, 0, 0, 0.4),
     inset 0 2px 0 rgba(255, 224, 178, 0.22);
-  padding: 0 10px;
+  padding: 0 max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -198,7 +198,7 @@ body {
   border: 2.5px solid var(--ink);
   border-radius: 12px;
   padding: 3px 9px;
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 900;
   box-shadow:
     0 3px 0 var(--ink),
@@ -206,10 +206,24 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  max-width: 175px;
+  max-width: 220px;
   white-space: nowrap;
   overflow: hidden;
+}
+
+.shop-sign-text {
+  overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.hud-city-tag {
+  background: var(--wood-dark);
+  color: #fde68a;
+  border-radius: 7px;
+  padding: 1px 6px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  flex-shrink: 0;
 }
 
 .hud-badge {
@@ -369,12 +383,16 @@ body {
   }
 }
 
-/* صحنه میز معامله (نمایشگاه تمام‌صفحه بدون بریدگی پس‌زمینه) */
+/* صحنه میز معامله (نمایشگاه تمام‌صفحه با همگام‌سازی خودکار ابعاد روی هر گوشی) */
 .desk-scene {
+  --console-w: clamp(206px, 24%, 248px);
+  --console-left: max(10px, env(safe-area-inset-left));
+  --console-reserve: calc(var(--console-w) + var(--console-left) + 10px);
   width: 100%;
   height: 100%;
   background-size: cover;
-  background-position: center bottom;
+  background-position: center 78%;
+  background-repeat: no-repeat;
   position: relative;
   display: flex;
 }
@@ -400,16 +418,16 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 8px 12px 9px;
+  padding: 8px max(12px, env(safe-area-inset-right)) 9px 12px;
 }
 
 .floor-top-strip {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
-  padding-left: clamp(228px, 25.5%, 262px);
+  padding-left: var(--console-reserve);
 }
 
 .deal-pill {
@@ -470,13 +488,13 @@ body {
   justify-content: space-between;
   gap: 8px;
   position: relative;
-  padding-left: clamp(228px, 25.5%, 262px);
+  padding-left: var(--console-reserve);
   padding-bottom: 6px;
 }
 
 .char-zone {
-  width: 34%;
-  max-width: 245px;
+  width: 28%;
+  max-width: 215px;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -523,23 +541,17 @@ body {
   }
 }
 
-.char-avatar-stage {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  width: 100%;
-}
-
-.char-svg {
-  height: clamp(135px, 36dvh, 212px);
+.char-sprite {
+  height: clamp(148px, 38dvh, 224px);
   width: auto;
   max-width: 100%;
+  object-fit: contain;
+  object-position: bottom center;
   display: block;
-  overflow: visible;
-  filter: drop-shadow(0 8px 6px rgba(18, 10, 6, 0.48));
+  filter: drop-shadow(0 8px 6px rgba(18, 10, 6, 0.52));
 }
 
-.char-svg.shock-bounce {
+.char-sprite.shock-bounce {
   animation: shockAnim 0.45s ease;
 }
 
@@ -653,7 +665,7 @@ body {
   align-items: center;
   position: relative;
   z-index: 3;
-  padding-bottom: 4px;
+  padding-bottom: 6px;
 }
 
 .car-sprite-wrap {
@@ -666,15 +678,15 @@ body {
 
 .car-floor-shadow {
   position: absolute;
-  bottom: 4px;
-  width: 82%;
-  max-width: 390px;
-  height: 28px;
+  bottom: -4px;
+  width: 88%;
+  max-width: 480px;
+  height: 26px;
   border-radius: 50%;
   background: radial-gradient(
     ellipse at center,
-    rgba(12, 8, 5, 0.72) 0%,
-    rgba(12, 8, 5, 0.35) 55%,
+    rgba(12, 8, 5, 0.74) 0%,
+    rgba(12, 8, 5, 0.38) 55%,
     rgba(12, 8, 5, 0) 78%
   );
   pointer-events: none;
@@ -684,9 +696,9 @@ body {
 .car-sprite {
   position: relative;
   z-index: 2;
-  width: 100%;
-  max-width: 455px;
-  max-height: clamp(165px, 47dvh, 275px);
+  width: 98%;
+  max-width: 560px;
+  max-height: clamp(210px, 56dvh, 320px);
   object-fit: contain;
   object-position: bottom center;
   filter: drop-shadow(0 6px 5px rgba(15, 9, 5, 0.42));
@@ -729,7 +741,7 @@ body {
 .floor-bottom-bar {
   align-self: flex-start;
   width: fit-content;
-  max-width: calc(100% - clamp(228px, 25.5%, 262px));
+  max-width: calc(100% - var(--console-reserve));
   background: rgba(253, 246, 231, 0.94);
   border: 2.5px solid var(--ink);
   border-radius: 13px;
@@ -787,11 +799,11 @@ body {
 /* کنسول شناور و جمع‌وجور چانه‌زنی روی سمت چپ نمایشگاه */
 .bargain-console {
   position: absolute;
-  left: 10px;
+  left: var(--console-left);
   top: 50%;
   transform: translateY(-50%);
-  width: clamp(214px, 24%, 248px);
-  max-height: calc(100% - 18px);
+  width: var(--console-w);
+  max-height: calc(100% - 14px);
   z-index: 8;
   background: rgba(54, 35, 24, 0.92);
   border: 3px solid var(--ink);
@@ -1184,27 +1196,142 @@ input[type="range"].gradient-slider::-moz-range-thumb {
 
 .shop-columns {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: 1.32fr 1fr;
   gap: 10px;
   align-items: start;
+}
+
+/* مسیر پیشرفت شهرها (بوشهر -> شیراز -> اصفهان -> تهران) */
+.city-roadmap-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: rgba(253, 246, 231, 0.1);
+  border: 2px solid rgba(253, 246, 231, 0.22);
+  border-radius: 13px;
+  padding: 7px 10px;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.city-step {
+  flex: 1;
+  min-width: 112px;
+  background: rgba(42, 28, 20, 0.85);
+  border: 2px solid #724d36;
+  border-radius: 10px;
+  padding: 5px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: #dfd0b8;
+}
+.city-step.active {
+  background: linear-gradient(180deg, #fef3c7 0%, #f59e0b 100%);
+  border-color: var(--ink);
+  color: var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+}
+.city-step.passed {
+  background: var(--green-bg);
+  border-color: var(--green);
+  color: var(--green);
+}
+.city-step.soon {
+  opacity: 0.65;
+  border-style: dashed;
+}
+.city-step-name {
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+.city-step-sub {
+  font-size: 0.62rem;
+  font-weight: 700;
+  opacity: 0.88;
+}
+.city-step-arrow {
+  color: #fde68a;
+  font-weight: 900;
+  font-size: 0.85rem;
+  flex-shrink: 0;
 }
 
 .upgrade-item {
   background: var(--paper-dark);
   border: 2px solid var(--ink);
-  border-radius: 11px;
+  border-radius: 12px;
   padding: 7px 9px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 9px;
 }
 .upgrade-item.owned {
   background: var(--green-bg);
   border-color: var(--green);
 }
+.upgrade-card-visual .upgrade-thumb {
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 rgba(43, 33, 26, 0.45);
+}
+.upgrade-card-visual .upgrade-thumb.photo {
+  width: 78px;
+  height: 54px;
+  background: #2b1d15;
+}
+.upgrade-card-visual .upgrade-thumb.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.upgrade-card-visual .upgrade-thumb.icon-art {
+  width: 54px;
+  height: 54px;
+  background: linear-gradient(180deg, #fffdf6 0%, #f1e2c2 100%);
+  padding: 6px;
+}
+.upgrade-card-visual .upgrade-thumb.icon-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.upgrade-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.upgrade-cta {
+  flex-shrink: 0;
+}
+.city-transfer-card {
+  background: linear-gradient(90deg, #ecfdf5 0%, #f0fdfa 100%);
+  border-color: var(--teal-dark);
+}
+.city-transfer-card.ready {
+  background: linear-gradient(90deg, #fef3c7 0%, #ecfdf5 100%);
+  border-color: #d97706;
+  box-shadow: 0 3px 0 #92400e;
+}
+.upgrade-lock-note {
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: var(--orange);
+  margin-top: 1px;
+}
 .upgrade-title {
-  font-size: 0.79rem;
+  font-size: 0.78rem;
   font-weight: 900;
   color: var(--wood-dark);
   display: block;
@@ -1213,6 +1340,7 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   font-size: 0.67rem;
   font-weight: 700;
   color: var(--ink-muted);
+  line-height: 1.45;
 }
 
 .stats-grid {
@@ -1709,11 +1837,6 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   max-height: 92%;
   overflow-y: auto;
   background: var(--paper);
-  background-image: repeating-linear-gradient(
-    180deg,
-    transparent 0 26px,
-    rgba(180, 156, 120, 0.16) 26px 27px
-  );
   border: 3px solid var(--ink);
   border-radius: 18px;
   box-shadow: 0 10px 0 rgba(15, 9, 5, 0.6);
@@ -1958,68 +2081,347 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   min-width: 180px;
 }
 
-/* بهینه‌سازی گوشی‌های افقی با ارتفاع کم */
-@media (max-height: 450px) {
+/* هشدار مودال تایید بستن مغازه */
+.close-shop-warn {
+  background: #fef3c7;
+  border: 2px solid var(--gold);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #78350f;
+}
+
+/* =========================================================================
+   واکنش‌گرایی کامل برای گوشی‌های افقی با سایزهای مختلف (iPhone SE, 14, Pixel, Tablet)
+   ========================================================================= */
+@media (max-width: 920px), (max-height: 500px) {
   .game-hud {
     height: 44px;
-    padding: 0 7px;
+    padding: 0 max(7px, env(safe-area-inset-right)) 0 max(7px, env(safe-area-inset-left));
+    gap: 4px;
+  }
+  .hud-group {
+    gap: 4px;
   }
   .shop-sign-pill {
-    font-size: 0.7rem;
+    font-size: 0.67rem;
     padding: 2px 7px;
-    max-width: 128px;
+    max-width: 175px;
+    border-radius: 9px;
+  }
+  .hud-city-tag {
+    font-size: 0.56rem;
+    padding: 1px 4px;
   }
   .cash-pill {
-    font-size: 0.73rem;
-    padding: 2px 8px;
+    font-size: 0.71rem;
+    padding: 2px 7px;
+    border-radius: 9px;
   }
   .hud-badge {
-    font-size: 0.65rem;
+    font-size: 0.63rem;
     padding: 2px 6px;
+    border-radius: 9px;
   }
   .hud-nav-btn {
-    font-size: 0.65rem;
+    font-size: 0.63rem;
     padding: 3px 6px;
+    border-radius: 9px;
+    gap: 3px;
+  }
+  .hud-nav-btn.icon-only {
+    padding: 3px 5px;
+  }
+  .hud-count-dot {
+    top: -8px;
+    left: -6px;
+    font-size: 0.53rem;
+    height: 15px;
+    min-width: 16px;
+  }
+
+  .desk-scene {
+    --console-w: clamp(188px, 24.5vw, 222px);
+    --console-left: max(7px, env(safe-area-inset-left));
+    --console-reserve: calc(var(--console-w) + var(--console-left) + 8px);
   }
   .showroom-floor {
-    padding: 5px 8px;
+    padding: 5px max(8px, env(safe-area-inset-right)) 6px 8px;
   }
-  .floor-top-strip,
+  .deal-pill {
+    font-size: 0.64rem;
+    padding: 2px 8px;
+  }
+  .car-plate-pill {
+    font-size: 0.66rem;
+    padding: 2px 8px;
+    gap: 4px;
+  }
   .stage-middle {
-    padding-left: 215px;
+    gap: 4px;
+    padding-bottom: 3px;
   }
-  .floor-bottom-bar {
-    max-width: calc(100% - 215px);
+  .char-zone {
+    width: 27%;
+    max-width: 175px;
   }
   .speech-bubble {
-    font-size: 0.65rem;
+    font-size: 0.62rem;
     padding: 4px 7px;
     margin-bottom: 2px;
+    line-height: 1.38;
   }
-  .char-svg {
-    height: 112px;
+  .char-sprite {
+    height: clamp(98px, 33dvh, 148px);
+  }
+  .char-nameplate {
+    padding: 3px 6px;
+    margin-top: -8px;
+  }
+  .nameplate-top {
+    font-size: 0.62rem;
+  }
+  .arch-pill {
+    font-size: 0.54rem;
+    padding: 1px 4px;
+  }
+  .patience-row {
+    font-size: 0.56rem;
+    margin-top: 2px;
+  }
+  .patience-track {
+    height: 7px;
   }
   .car-sprite {
-    max-height: 155px;
+    width: 96%;
+    max-width: 420px;
+    max-height: clamp(142px, 49dvh, 212px);
+  }
+  .car-floor-shadow {
+    height: 20px;
+    max-width: 350px;
+  }
+  .floor-bottom-bar {
+    padding: 3px 6px;
+    border-radius: 10px;
+    gap: 4px;
+  }
+  .status-badge {
+    font-size: 0.6rem;
+    padding: 2px 5px;
   }
   .bargain-console {
-    width: 204px;
-    padding: 5px;
-    left: 7px;
+    padding: 4px;
+    border-radius: 13px;
   }
   .clipboard-sheet {
-    padding: 6px;
+    padding: 5px 6px;
     gap: 4px;
+  }
+  .offer-banner {
+    padding: 3px 6px;
+  }
+  .offer-label,
+  .my-offer-caption {
+    font-size: 0.58rem;
   }
   .offer-amount,
   .my-offer-num {
-    font-size: 0.92rem;
+    font-size: 0.88rem;
+  }
+  input[type="range"].gradient-slider {
+    height: 12px;
+  }
+  input[type="range"].gradient-slider::-webkit-slider-thumb {
+    width: 21px;
+    height: 21px;
+  }
+  input[type="range"].gradient-slider::-moz-range-thumb {
+    width: 21px;
+    height: 21px;
+  }
+  .slider-bounds {
+    font-size: 0.56rem;
   }
   .gbtn {
     padding: 5px 7px;
+    font-size: 0.67rem;
+    border-radius: 9px;
+  }
+  .gbtn-sm {
+    padding: 4px 6px;
+    font-size: 0.62rem;
+  }
+
+  /* پارکینگ و ارتقا در گوشی افقی */
+  .full-panel-scene {
+    padding: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
+    gap: 7px;
+  }
+  .scene-header h2 {
+    font-size: 0.84rem;
+  }
+  .city-roadmap-bar {
+    padding: 5px 7px;
+  }
+  .city-step {
+    min-width: 96px;
+    padding: 4px 6px;
+  }
+  .city-step-name {
     font-size: 0.7rem;
   }
+  .city-step-sub {
+    font-size: 0.56rem;
+  }
+  .upgrade-card-visual .upgrade-thumb.photo {
+    width: 64px;
+    height: 46px;
+  }
+  .upgrade-card-visual .upgrade-thumb.icon-art {
+    width: 44px;
+    height: 44px;
+    padding: 5px;
+  }
+  .upgrade-title {
+    font-size: 0.72rem;
+  }
+  .upgrade-desc {
+    font-size: 0.61rem;
+  }
+
+  /* مودال‌ها و روزنامه روی گوشی افقی */
+  .modal-backdrop {
+    padding: 6px;
+  }
+  .modal-paper {
+    padding: 10px 12px;
+    gap: 6px;
+    max-height: 95%;
+  }
+  .modal-title {
+    font-size: 0.86rem;
+  }
+  .contract-stamp {
+    font-size: 0.98rem;
+    padding: 2px 14px;
+  }
+  .ledger-row {
+    font-size: 0.72rem;
+  }
+  .newspaper-sheet {
+    padding: 7px 10px;
+    gap: 5px;
+    max-height: 96%;
+  }
+  .news-masthead {
+    grid-template-columns: 90px 1fr 90px;
+    gap: 6px;
+    padding: 3px 0 4px;
+  }
+  .news-title-main {
+    font-size: 1.18rem;
+  }
+  .news-headline {
+    font-size: 0.92rem;
+  }
   .news-photo-frame img {
-    height: 102px;
+    height: 96px;
+  }
+  .news-article {
+    font-size: 0.65rem;
+    line-height: 1.5;
+  }
+  .welcome-board {
+    padding: 10px 14px;
+    gap: 7px;
+  }
+  .signboard-main {
+    font-size: 1.05rem;
   }
 }
+
+/* گوشی‌های خیلی کوچک افقی (مثل iPhone SE 667x375 و گوشی‌های 360px ارتفاع) */
+@media (max-width: 750px), (max-height: 390px) {
+  .game-hud {
+    height: 40px;
+  }
+  .shop-sign-pill {
+    max-width: 118px;
+    font-size: 0.62rem;
+    padding: 2px 5px;
+  }
+  .hud-city-tag {
+    display: none;
+  }
+  .hud-day-badge .game-icon,
+  .hud-rep-badge .game-icon {
+    width: 1.05em;
+    height: 1.05em;
+  }
+  .hud-btn-label {
+    display: none;
+  }
+  .hud-close-label {
+    font-size: 0.59rem;
+  }
+  .hud-nav-btn {
+    padding: 3px 5px;
+  }
+  .cash-pill {
+    font-size: 0.66rem;
+    padding: 2px 6px;
+  }
+
+  .desk-scene {
+    --console-w: 178px;
+    --console-left: max(6px, env(safe-area-inset-left));
+    --console-reserve: calc(var(--console-w) + var(--console-left) + 6px);
+  }
+  .char-zone {
+    width: 28%;
+    max-width: 148px;
+  }
+  .speech-bubble {
+    font-size: 0.58rem;
+    padding: 3px 6px;
+  }
+  .char-sprite {
+    height: clamp(82px, 28dvh, 114px);
+  }
+  .car-sprite {
+    max-height: clamp(122px, 44dvh, 166px);
+  }
+  .deal-pill,
+  .car-plate-pill {
+    font-size: 0.6rem;
+    padding: 2px 6px;
+  }
+  .offer-amount,
+  .my-offer-num {
+    font-size: 0.82rem;
+  }
+  .gbtn-sm {
+    padding: 3px 5px;
+    font-size: 0.59rem;
+  }
+  .shop-columns {
+    grid-template-columns: 1fr;
+  }
+  .garage-grid {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  }
+  .news-body-grid {
+    grid-template-columns: 1.45fr 1fr;
+    gap: 8px;
+  }
+  .news-lead-split {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .news-photo-frame img {
+    height: 82px;
+  }
+}
+

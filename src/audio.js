@@ -1,5 +1,5 @@
 import { Howl, Howler } from 'howler';
-import { ASSETS } from './data.js';
+import { ASSETS, CAR_MODELS } from './data.js';
 import { VoiceSynth } from './voiceSynth.js';
 
 const SFX_NAMES = [
@@ -10,6 +10,7 @@ const SFX_NAMES = [
 class AudioManager {
   constructor() {
     this.sfxMap = {};
+    this.carEngineMap = {};
     this.bgm = null;
     this.muted = false;
     this.bgmVolume = 0.35;
@@ -47,6 +48,24 @@ class AudioManager {
         }
       });
     }
+
+    // آماده برای صدای اختصاصی موتور هر خودرو در آپدیت‌های آینده (بدون ارور ۴۰۴ برای فایل‌های تعریف‌نشده)
+    for (const car of CAR_MODELS) {
+      if (!car.engineSfx) continue;
+      for (const stateKey of ['good', 'bad']) {
+        const src = car.engineSfx[stateKey];
+        if (!src) continue;
+        const mapKey = `${car.id}_${stateKey}`;
+        this.carEngineMap[mapKey] = new Howl({
+          src: [src],
+          volume: this.sfxVolume,
+          preload: true,
+          onloaderror: () => {
+            this.carEngineMap[mapKey]._broken = true;
+          }
+        });
+      }
+    }
   }
 
   unlockAndStartBGM() {
@@ -77,12 +96,24 @@ class AudioManager {
     }
   }
 
+  playEngineSound(carModelId, hasMechIssue = false) {
+    if (this.muted || this.sfxVolume <= 0) return;
+    const stateKey = hasMechIssue ? 'bad' : 'good';
+    const custom = this.carEngineMap[`${carModelId}_${stateKey}`];
+    if (custom && !custom._broken) {
+      custom.volume(this.sfxVolume);
+      custom.play();
+      return;
+    }
+    this.playSFX(hasMechIssue ? 'engine_bad' : 'engine_good');
+  }
+
   playVoice(customerOrArchId, moodKey = 'greet', dialogueText = '') {
     if (this.muted || this.sfxVolume <= 0) return;
     const isObj = customerOrArchId && typeof customerOrArchId === 'object';
-    const gender = isObj ? (customerOrArchId.appearance?.gender || customerOrArchId.gender || 'male') : 'male';
+    const gender = isObj ? (customerOrArchId.gender || customerOrArchId.appearance?.gender || 'male') : 'male';
     const archetypeId = isObj ? (customerOrArchId.archetypeId || 'elder') : (customerOrArchId || 'elder');
-    const pitchOffset = isObj ? (customerOrArchId.appearance?.voicePitchOffset || 0) : 0;
+    const pitchOffset = isObj ? (customerOrArchId.voicePitchOffset ?? customerOrArchId.appearance?.voicePitchOffset ?? 0) : 0;
     const text = dialogueText || (isObj ? (customerOrArchId.dialogue || '') : '');
 
     VoiceSynth.speak({

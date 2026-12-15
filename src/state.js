@@ -4,7 +4,8 @@ import {
   CAR_MODELS,
   DEFECT_POOL,
   ARCHETYPES,
-  SHOP_LEVELS,
+  CITIES,
+  DIALECT_DIALOGUES,
   GARAGE_LEVELS,
   MARKET_NEWS,
   WASH_BONUS,
@@ -19,9 +20,9 @@ import {
   formatCompactPrice,
   getEngineTestCost as logicGetEngineTestCost,
   getTeaCost,
-  pickNonRepeating
+  pickNonRepeating,
+  getCityById
 } from './logic.js';
-import { generateCharacterAppearance } from './characterRenderer.js';
 
 export const faNum = formatFaInt;
 export const faMillion = formatPrice;
@@ -42,14 +43,41 @@ export function formatCarYear(year) {
 
 export let state = null;
 
+export function getCityConfig(s = state) {
+  return getCityById(CITIES, s?.cityId || 'bushehr');
+}
+
+export function getNeighborhoodConfig(s = state) {
+  const city = getCityConfig(s);
+  const lv = s?.shopLevel || 1;
+  return city.neighborhoods.find((n) => n.level === lv) || city.neighborhoods[0];
+}
+
+export function getNextNeighborhoodConfig(s = state) {
+  const city = getCityConfig(s);
+  const nextLv = (s?.shopLevel || 1) + 1;
+  return city.neighborhoods.find((n) => n.level === nextLv) || null;
+}
+
 export function getShopConfig(s = state) {
-  return SHOP_LEVELS.find((l) => l.level === s.shopLevel) || SHOP_LEVELS[0];
+  return getNeighborhoodConfig(s);
+}
+
+export function getCityBackground(s = state) {
+  const hood = getNeighborhoodConfig(s);
+  return hood.bg || `./assets/backgrounds/bg_shop_lv${s?.shopLevel || 1}.jpg`;
+}
+
+export function getCityDialogues(archetypeId, s = state) {
+  const city = getCityConfig(s);
+  const pack = DIALECT_DIALOGUES[city.dialect] || DIALECT_DIALOGUES.southern;
+  return pack[archetypeId] || DIALECT_DIALOGUES.southern.elder;
 }
 
 export function getFullShopTitle(s = state) {
-  const name = sanitizeShopName(s.shopName, 'اعتماد');
-  const cfg = getShopConfig(s);
-  return `${cfg.tierTitle} ${name}`;
+  const name = sanitizeShopName(s?.shopName, 'اعتماد');
+  const hood = getNeighborhoodConfig(s);
+  return `${hood.tierTitle} ${name}`;
 }
 
 export function getGarageCapacity(s = state) {
@@ -59,7 +87,9 @@ export function getGarageCapacity(s = state) {
 
 export function getDailyRent(s = state) {
   const base = s.day <= 3 ? 15 : (s.day <= 6 ? 20 : 25);
-  return base + getShopConfig(s).extraRent;
+  const city = getCityConfig(s);
+  const hood = getNeighborhoodConfig(s);
+  return base + (city.rentBonus || 0) + (hood.extraRent || 0);
 }
 
 export function getEngineTestCost() {
@@ -89,6 +119,7 @@ export function getDailyNews(s = state) {
 export function recalcCarValues(car, s = state) {
   const model = CAR_MODELS.find((m) => m.id === car.modelId) || CAR_MODELS[0];
   const news = s ? getDailyNews(s) : MARKET_NEWS[0];
+  const city = s ? getCityConfig(s) : CITIES[0];
 
   const yearSpan = Math.max(1, model.maxYear - model.minYear);
   const yearNorm = (car.year - model.minYear) / yearSpan;
@@ -98,7 +129,8 @@ export function recalcCarValues(car, s = state) {
   const mileageFactor = 1.07 - mileNorm * 0.26;
 
   const marketTierMult = (news.tierMult && news.tierMult[model.tier]) || 1;
-  car.apparentValue = Math.max(90, Math.round(model.basePrice * yearFactor * mileageFactor * marketTierMult));
+  const cityMult = city?.marketPriceMult || 1;
+  car.apparentValue = Math.max(90, Math.round(model.basePrice * yearFactor * mileageFactor * marketTierMult * cityMult));
 
   let defectMult = 1;
   for (const def of car.defects) {
@@ -111,7 +143,10 @@ export function recalcCarValues(car, s = state) {
 }
 
 export function generateCar(defectChance, s, maxTargetPrice = null) {
-  let unlocked = CAR_MODELS.filter((m) => m.tier <= s.shopLevel);
+  const city = getCityConfig(s);
+  // در شهرهای پیشرفته‌تر (مثل شیراز) حتی در سطح ۱، خودروهای سطح ۲ هم به تدریج در بازار دیده می‌شوند
+  const effectiveMaxTier = city.id === 'bushehr' ? s.shopLevel : Math.min(3, s.shopLevel + 1);
+  let unlocked = CAR_MODELS.filter((m) => m.tier <= effectiveMaxTier);
   if (!unlocked.length) unlocked = [CAR_MODELS[0]];
 
   let eligible = unlocked;
@@ -156,10 +191,27 @@ export function generateCar(defectChance, s, maxTargetPrice = null) {
   return recalcCarValues(car, s);
 }
 
+function getNeighborhoodCharacterVariant(archetypeId, s) {
+  const hood = getNeighborhoodConfig(s);
+  const city = getCityConfig(s);
+  const localPool = hood.characters?.[archetypeId];
+  if (Array.isArray(localPool) && localPool.length > 0) {
+    return pick(localPool);
+  }
+  // اگر این تیپ در محله فعلی تعریف نشده بود، از محله‌های دیگر همین شهر برمی‌داریم
+  for (const h of city.neighborhoods) {
+    if (Array.isArray(h.characters?.[archetypeId]) && h.characters[archetypeId].length > 0) {
+      return pick(h.characters[archetypeId]);
+    }
+  }
+  return { id: archetypeId, gender: 'male', title: ARCHETYPES[archetypeId]?.title || 'مشتری', names: ['مشتری'] };
+}
+
 export function spawnCustomer(s) {
   const garageCount = s.garage.length;
   const capacity = getGarageCapacity(s);
   const slotsLeft = s.customersPerDay - s.customerIndex;
+  const city = getCityConfig(s);
 
   let type = 'sell';
   if (garageCount === 0) {
@@ -172,11 +224,11 @@ export function spawnCustomer(s) {
     type = Math.random() < 0.5 ? 'sell' : 'buy';
   }
 
-  const canSpawnVip = s.shopLevel >= 3 || (s.shopLevel >= 2 && s.reputation >= 65);
+  const canSpawnVip = s.shopLevel >= 3 || (s.shopLevel >= 2 && s.reputation >= 60) || (city.id !== 'bushehr' && s.shopLevel >= 2);
   let archetype;
   if (type === 'sell') {
     const pool = [ARCHETYPES.elder, ARCHETYPES.dealer, ARCHETYPES.youth, ARCHETYPES.urgent];
-    if (canSpawnVip && Math.random() < 0.25) pool.push(ARCHETYPES.vip);
+    if (canSpawnVip && Math.random() < 0.26) pool.push(ARCHETYPES.vip);
     archetype = pick(pool);
   } else {
     const pool = [ARCHETYPES.elder, ARCHETYPES.dealer, ARCHETYPES.youth];
@@ -185,13 +237,11 @@ export function spawnCustomer(s) {
     s.hadBuyerToday = true;
   }
 
-  const appearance = generateCharacterAppearance(archetype.id);
-  const isFemale = appearance.gender === 'female';
-  const namePool = isFemale ? (archetype.femaleNames || archetype.maleNames) : archetype.maleNames;
-  const name = pick(namePool);
-  const archetypeTitle = isFemale
-    ? (archetype.femaleTitle || archetype.title)
-    : (archetype.maleTitle || archetype.title);
+  const spriteVariant = getNeighborhoodCharacterVariant(archetype.id, s);
+  const dialogues = getCityDialogues(archetype.id, s);
+  const name = pick(spriteVariant.names);
+  const archetypeTitle = spriteVariant.title || archetype.title;
+  const voicePitchOffset = randInt(-14, 14);
 
   const patienceBonus = s.staff.teaBoy ? 1.2 : 1.0;
   const repPatienceAdd = s.reputation >= 70 ? 6 : (s.reputation <= 30 ? -6 : 0);
@@ -233,12 +283,12 @@ export function spawnCustomer(s) {
 
     const hasDefects = car.defects.length > 0;
     if (!hasDefects) {
-      dialogue = pick(archetype.dialogues.sellClean);
+      dialogue = pick(dialogues.sellClean);
     } else if (archetype.honest) {
-      dialogue = pick(archetype.dialogues.sellHonestFlaw);
+      dialogue = pick(dialogues.sellHonestFlaw);
     } else {
       lied = true;
-      dialogue = pick(archetype.dialogues.sellDishonest);
+      dialogue = pick(dialogues.sellDishonest);
     }
   } else {
     const targetCar = pick(s.garage);
@@ -269,8 +319,8 @@ export function spawnCustomer(s) {
     }
 
     dialogue = isMint
-      ? pick(archetype.dialogues.buyExcited)
-      : pick(archetype.dialogues.buyNormal);
+      ? pick(dialogues.buyExcited)
+      : pick(dialogues.buyNormal);
   }
 
   const sliderMin = type === 'sell'
@@ -286,10 +336,13 @@ export function spawnCustomer(s) {
   return {
     id: 'cust_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
     type,
+    cityId: city.id,
+    neighborhoodLevel: s.shopLevel,
     archetypeId: archetype.id,
+    spriteId: spriteVariant.id,
+    gender: spriteVariant.gender || 'male',
+    voicePitchOffset,
     archetypeTitle,
-    gender: appearance.gender,
-    appearance,
     name,
     carUid: car.uid,
     carData: type === 'sell' ? car : null,
@@ -330,6 +383,7 @@ export function createFreshState() {
   const s = {
     hasStarted: false,
     shopName: '',
+    cityId: 'bushehr',
     newspaperReadToday: false,
     tutorialDone: false,
     day: 1,
@@ -383,10 +437,8 @@ export function initState() {
       const parsed = JSON.parse(raw);
       const normalized = normalizeLoadedState(parsed);
       if (normalized) {
-        if (normalized.currentCustomer && !normalized.currentCustomer.appearance) {
-          const app = generateCharacterAppearance(normalized.currentCustomer.archetypeId || 'elder');
-          normalized.currentCustomer.appearance = app;
-          normalized.currentCustomer.gender = app.gender;
+        if (normalized.currentCustomer && !normalized.currentCustomer.spriteId) {
+          normalized.currentCustomer.spriteId = normalized.currentCustomer.archetypeId || 'elder';
         }
         state = normalized;
         return state;

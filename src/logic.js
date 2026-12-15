@@ -1,6 +1,6 @@
 export const BASE_ENGINE_TEST_COST = 1;
-export const BASE_TEA_COST = 5;
-export const STAFF_TEA_COST = 3;
+export const BASE_TEA_COST = 3;
+export const STAFF_TEA_COST = 1;
 
 const HTML_ESCAPE_MAP = {
   '&': '&amp;',
@@ -85,11 +85,56 @@ export function computeLoanInterest(loanRepay, loanAmount) {
   return Math.max(0, Math.round((Number(loanRepay) || 0) - (Number(loanAmount) || 0)));
 }
 
+export function getCityById(cities, cityId) {
+  if (!Array.isArray(cities) || cities.length === 0) return null;
+  return cities.find((c) => c.id === cityId && !c.comingSoon) || cities.find((c) => !c.comingSoon) || cities[0];
+}
+
+export function getNextCityConfig(cities, currentCityId) {
+  if (!Array.isArray(cities) || cities.length === 0) return null;
+  const idx = cities.findIndex((c) => c.id === currentCityId);
+  if (idx === -1 || idx + 1 >= cities.length) return null;
+  return cities[idx + 1];
+}
+
+export function canRelocateToNextCity(cities, s) {
+  const current = getCityById(cities, s?.cityId);
+  const next = getNextCityConfig(cities, current?.id);
+  if (!current || !next) {
+    return { available: false, ready: false, reason: 'به بالاترین شهر فعلی رسیده‌اید.' };
+  }
+  if (next.comingSoon) {
+    return { available: false, ready: false, comingSoon: true, nextCity: next, reason: `شهر ${next.name} در آپدیت بعدی اضافه می‌شود!` };
+  }
+  const maxLv = current.neighborhoods.length;
+  if ((s?.shopLevel || 1) < maxLv) {
+    const lastHood = current.neighborhoods[maxLv - 1];
+    return {
+      available: true,
+      ready: false,
+      nextCity: next,
+      reason: `ابتدا در ${current.name} به محله «${lastHood.name}» (سطح ${formatFaInt(maxLv)}) برس.`
+    };
+  }
+  if ((s?.cash || 0) < next.relocationCost) {
+    return {
+      available: true,
+      ready: false,
+      nextCity: next,
+      reason: `برای انتقال به ${next.name} به ${formatPrice(next.relocationCost)} سرمایه نیاز داری.`
+    };
+  }
+  return { available: true, ready: true, nextCity: next, reason: '' };
+}
+
 export function normalizeLoadedState(parsed) {
   if (!parsed || typeof parsed.cash !== 'number' || !Array.isArray(parsed.garage)) {
     return null;
   }
   const normalized = { ...parsed };
+  if (!normalized.cityId || typeof normalized.cityId !== 'string') {
+    normalized.cityId = 'bushehr';
+  }
   if (!normalized.audio) {
     normalized.audio = { muted: false, bgmVolume: 0.35, sfxVolume: 0.8 };
   }
@@ -103,10 +148,16 @@ export function normalizeLoadedState(parsed) {
     ? sanitizeShopName(normalized.shopName)
     : '';
   delete normalized.adInspectsUsedToday;
+  delete normalized.specialOrder;
+  delete normalized.claimedAchievements;
+  if (!normalized.stats) {
+    normalized.stats = {};
+  }
+  if (typeof normalized.stats.liarsCaught !== 'number') normalized.stats.liarsCaught = 0;
   if (typeof normalized.tutorialDone !== 'boolean') {
     const alreadyPlayed =
       (normalized.day || 1) > 1 ||
-      (normalized.stats && ((normalized.stats.totalBuys || 0) > 0 || (normalized.stats.totalSells || 0) > 0));
+      ((normalized.stats.totalBuys || 0) > 0 || (normalized.stats.totalSells || 0) > 0);
     normalized.tutorialDone = !!alreadyPlayed;
   }
   return normalized;

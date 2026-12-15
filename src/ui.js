@@ -1,8 +1,20 @@
-import { ASSETS, SHOP_LEVELS, GARAGE_LEVELS, STAFF_UPGRADES, LOAN_AMOUNT, LOAN_REPAY, TUTORIAL_STEPS } from './data.js';
-import { escapeHtml, sanitizeShopName, getSliderRiskMode } from './logic.js';
+import {
+  ASSETS,
+  CITIES,
+  GARAGE_LEVELS,
+  STAFF_UPGRADES,
+  LOAN_AMOUNT,
+  LOAN_REPAY,
+  TUTORIAL_STEPS
+} from './data.js';
+import {
+  escapeHtml,
+  sanitizeShopName,
+  getSliderRiskMode,
+  canRelocateToNextCity
+} from './logic.js';
 import { AudioFX } from './audio.js';
 import { icon } from './icons.js';
-import { renderCharacterSVG } from './characterRenderer.js';
 import {
   state,
   saveState,
@@ -11,6 +23,10 @@ import {
   faCompactPrice,
   formatCarYear,
   clamp,
+  getCityConfig,
+  getNeighborhoodConfig,
+  getNextNeighborhoodConfig,
+  getCityBackground,
   getFullShopTitle,
   getGarageCapacity,
   getDailyRent,
@@ -37,6 +53,7 @@ import {
   repairDefect,
   repairAllDefects,
   upgradeShop,
+  relocateToNextCity,
   upgradeGarage,
   hireStaff,
   openEndOfDay,
@@ -58,19 +75,22 @@ function attachImgFallback(imgEl, expectedPath) {
   };
 }
 
-export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onOpenSettings }) {
+export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onRequestCloseShop, onOpenSettings }) {
   const hud = document.getElementById('gameHud');
   const shownIdx = Math.min(state.customerIndex + 1, state.customersPerDay);
   const cap = getGarageCapacity(state);
+  const city = getCityConfig(state);
+  const hood = getNeighborhoodConfig(state);
   const safeShopTitle = escapeHtml(getFullShopTitle(state));
 
   hud.innerHTML = `
-    <div class="hud-group">
-      <div class="shop-sign-pill" title="${safeShopTitle}">
+    <div class="hud-group hud-left-group">
+      <div class="shop-sign-pill" title="${safeShopTitle} (${escapeHtml(city.name)} - ${escapeHtml(hood.name)})">
         ${icon('shop')}
-        <span>${safeShopTitle}</span>
+        <span class="shop-sign-text">${safeShopTitle}</span>
+        <span class="hud-city-tag">${escapeHtml(city.name)}</span>
       </div>
-      <div class="hud-badge">
+      <div class="hud-badge hud-day-badge">
         ${icon('calendar')}
         <span>روز ${faNum(state.day)}</span>
         <span style="opacity:0.45">|</span>
@@ -78,12 +98,12 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onOpenSettin
       </div>
     </div>
 
-    <div class="hud-group">
+    <div class="hud-group hud-center-group">
       <div class="cash-pill" id="cashBox">
         ${icon('cash', 'lg')}
         <span id="hudCash">${faMillion(state.cash)}</span>
       </div>
-      <div class="hud-badge" title="اعتبار بنگاه">
+      <div class="hud-badge hud-rep-badge" title="اعتبار بنگاه">
         ${icon('star')}
         <span>${faNum(state.reputation)}</span>
       </div>
@@ -92,23 +112,23 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onOpenSettin
     <div class="hud-group hud-nav-group">
       <button class="hud-nav-btn ${activeScene === 'desk' ? 'active' : ''}" data-scene="desk">
         ${icon('desk')}
-        <span>میز</span>
+        <span class="hud-btn-label">میز</span>
       </button>
       <button class="hud-nav-btn ${activeScene === 'garage' ? 'active' : ''}" data-scene="garage">
         <span class="hud-count-dot">${faNum(state.garage.length)}/${faNum(cap)}</span>
         ${icon('garage')}
-        <span>پارکینگ</span>
+        <span class="hud-btn-label">پارکینگ</span>
       </button>
       <button class="hud-nav-btn ${activeScene === 'shop' ? 'active' : ''}" data-scene="shop">
         ${icon('shop')}
-        <span>ارتقا</span>
+        <span class="hud-btn-label">ارتقا</span>
       </button>
       <button class="hud-nav-btn icon-only" id="btnHudNews" title="روزنامه امروز" aria-label="روزنامه امروز">
         ${icon('news')}
       </button>
       <button class="hud-nav-btn hud-close-shop-btn" id="btnHudCloseShop" title="بستن مغازه و حساب‌وکتاب پایان روز">
         ${icon('shutter')}
-        <span>بستن مغازه</span>
+        <span class="hud-close-label">بستن مغازه</span>
       </button>
       <button class="hud-nav-btn icon-only" id="btnHudSettings" title="تنظیمات" aria-label="تنظیمات">
         ${icon('settings')}
@@ -122,7 +142,8 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onOpenSettin
   document.getElementById('btnHudNews').onclick = onOpenNews;
   document.getElementById('btnHudCloseShop').onclick = () => {
     AudioFX.playSFX('click');
-    openEndOfDay();
+    if (onRequestCloseShop) onRequestCloseShop();
+    else openEndOfDay();
   };
   document.getElementById('btnHudSettings').onclick = () => {
     AudioFX.playSFX('click');
@@ -130,10 +151,42 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onOpenSettin
   };
 }
 
+export function renderConfirmCloseShopModal(onConfirm) {
+  const modal = document.getElementById('modalConfirmCloseShop');
+  const body = document.getElementById('modalConfirmCloseShopBody');
+  const remaining = Math.max(0, state.customersPerDay - state.customerIndex);
+
+  body.innerHTML = `
+    <h3 class="modal-title">${icon('shutter', 'lg')} بستن مغازه</h3>
+    <p style="margin:4px 0; font-size:0.83rem; font-weight:800; line-height:1.7; color:var(--ink);">
+      مطمئنی می‌خواهی کرکره مغازه را همین الان پایین بکشی و بروی سراغ دفتر دخل و خرج روز ${faNum(state.day)}؟
+    </p>
+    ${remaining > 0 ? `
+      <div class="close-shop-warn">
+        هنوز <strong>${faNum(remaining)} مشتری</strong> دیگر تا پایان امروز باقی مانده است!
+      </div>
+    ` : ''}
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+      <button class="gbtn gbtn-red" id="btnConfirmCloseShopYes">بله، مغازه رو ببند</button>
+      <button class="gbtn gbtn-wood" id="btnConfirmCloseShopNo">ادامه کار</button>
+    </div>
+  `;
+
+  modal.classList.add('open');
+  document.getElementById('btnConfirmCloseShopYes').onclick = () => {
+    modal.classList.remove('open');
+    if (onConfirm) onConfirm();
+  };
+  document.getElementById('btnConfirmCloseShopNo').onclick = () => {
+    AudioFX.playSFX('click');
+    modal.classList.remove('open');
+  };
+}
+
 export function renderDesk(shockAnimate = false) {
   const container = document.getElementById('scene-desk');
   const cust = state.currentCustomer;
-  const bgPath = ASSETS.background(state.shopLevel);
+  const bgPath = getCityBackground(state);
 
   if (!cust) {
     container.innerHTML = `
@@ -163,6 +216,7 @@ export function renderDesk(shockAnimate = false) {
   const mood = getCustomerMood(cust);
   const barColor = pct >= 60 ? '#22c55e' : (pct >= 30 ? '#f59e0b' : '#ef4444');
   const carPath = ASSETS.car(car.modelId);
+  const charPath = ASSETS.character(cust.spriteId || cust.archetypeId, mood);
   const shortYear = formatCarYear(car.year);
 
   let floorBarHtml = '';
@@ -226,7 +280,6 @@ export function renderDesk(shockAnimate = false) {
   const offerTooHighForCash = isSeller && cust.playerOffer > state.cash;
   const acceptTooHighForCash = isSeller && cust.currentOffer > state.cash;
   const teaCost = getCalmTeaCost(state);
-  const charSvgHtml = renderCharacterSVG(cust.appearance, mood, shockAnimate ? 'shock-bounce' : '');
 
   container.innerHTML = `
     <div class="desk-scene" style="background-image:url('${bgPath}');">
@@ -251,9 +304,7 @@ export function renderDesk(shockAnimate = false) {
         <div class="stage-middle">
           <div class="char-zone">
             <div class="speech-bubble">${escapeHtml(cust.dialogue)}</div>
-            <div class="char-avatar-stage" id="deskCharWrap">
-              ${charSvgHtml}
-            </div>
+            <img id="deskCharImg" class="char-sprite ${shockAnimate ? 'shock-bounce' : ''}" src="${charPath}" alt="${escapeHtml(cust.name)}" />
             <div class="char-nameplate">
               <div class="nameplate-top">
                 <span>${escapeHtml(cust.name)}</span>
@@ -307,18 +358,17 @@ export function renderDesk(shockAnimate = false) {
                 <span class="my-offer-caption">پیشنهاد تو</span>
                 ${profitChipHtml}
               </div>
-              <span class="my-offer-num" id="liveOfferVal">${faMillion(cust.playerOffer)}</span>
+              <div class="my-offer-num" id="liveOfferVal">${faMillion(cust.playerOffer)}</div>
             </div>
 
             <div class="gradient-slider-wrap">
               <input
                 type="range"
-                class="gradient-slider ${getSliderRiskMode(cust.type) === 'high-risky' ? 'selling' : ''}"
                 id="priceSlider"
                 aria-label="قیمت پیشنهادی شما"
+                class="gradient-slider ${getSliderRiskMode(cust.type) === 'high-risky' ? 'selling' : ''}"
                 min="${cust.sliderMin}"
                 max="${cust.sliderMax}"
-                step="1"
                 value="${cust.playerOffer}"
               />
               <div class="slider-bounds">
@@ -327,12 +377,12 @@ export function renderDesk(shockAnimate = false) {
               </div>
             </div>
 
-            <div class="hint-warn" id="cashHint" style="display:${offerTooHighForCash ? 'block' : 'none'};">
-              بیشتر از موجودی نقدت (${faMillion(state.cash)}) است!
+            <div class="hint-warn" id="cashHint" style="display:${offerTooHighForCash ? 'block' : 'none'}">
+              موجودی نقدت (${faMillion(state.cash)}) کمتر از این مبلغ است!
             </div>
 
             <div class="console-actions">
-              <button class="gbtn gbtn-teal" id="btnSubmitOffer" ${offerTooHighForCash ? 'disabled' : ''}>
+              <button class="gbtn gbtn-teal gbtn-sm" id="btnSubmitOffer" ${offerTooHighForCash ? 'disabled' : ''}>
                 ${icon('deal')} ارسال پیشنهاد
               </button>
               <div class="console-row-2">
@@ -351,15 +401,16 @@ export function renderDesk(shockAnimate = false) {
   `;
 
   attachImgFallback(document.getElementById('deskCarImg'), carPath);
+  attachImgFallback(document.getElementById('deskCharImg'), charPath);
 
-  const btnTestEng = document.getElementById('btnTestEngine');
-  if (btnTestEng) btnTestEng.onclick = testEngine;
+  const testBtn = document.getElementById('btnTestEngine');
+  if (testBtn) testBtn.onclick = testEngine;
 
-  const btnInspectPaid = document.getElementById('btnInspectPaid');
-  if (btnInspectPaid) btnInspectPaid.onclick = inspectCurrentCar;
+  const inspectPaidBtn = document.getElementById('btnInspectPaid');
+  if (inspectPaidBtn) inspectPaidBtn.onclick = inspectCurrentCar;
 
-  const btnConfront = document.getElementById('btnConfront');
-  if (btnConfront) btnConfront.onclick = confrontSeller;
+  const confrontBtn = document.getElementById('btnConfront');
+  if (confrontBtn) confrontBtn.onclick = confrontSeller;
 
   if (cust.leftAngry) {
     const teaBtn = document.getElementById('btnCalmTea');
@@ -463,7 +514,7 @@ export function renderGarage(onGoDesk) {
 
         <div class="garage-money-row">
           <span>تمام‌شده: <strong>${faMillion(totalCost)}</strong></span>
-          <span>ارزش روز بازار: <strong style="color:var(--teal-dark)">${faMillion(car.realValue)}</strong></span>
+          <span>ارزش روز: <strong style="color:var(--teal-dark)">${faMillion(car.realValue)}</strong></span>
         </div>
 
         <div class="upgrade-row">
@@ -502,21 +553,68 @@ export function renderGarage(onGoDesk) {
 
 export function renderShop({ onGoDesk, onOpenSettings }) {
   const container = document.getElementById('scene-shop');
-  const nextShop = SHOP_LEVELS.find((l) => l.level === state.shopLevel + 1);
+  const city = getCityConfig(state);
+  const currentHood = getNeighborhoodConfig(state);
+  const nextHood = getNextNeighborhoodConfig(state);
   const nextGarage = GARAGE_LEVELS.find((g) => g.level === state.garageLevel + 1);
   const rent = getDailyRent(state);
+  const cityMove = canRelocateToNextCity(CITIES, state);
+  const currentCityIdx = CITIES.findIndex((c) => c.id === city.id);
+
+  const roadmapHtml = CITIES.map((c, idx) => {
+    const isCurrent = c.id === city.id;
+    const isPassed = idx < currentCityIdx;
+    const cls = isCurrent ? 'active' : (isPassed ? 'passed' : (c.comingSoon ? 'soon' : 'locked'));
+    const sub = isCurrent
+      ? `محله ${currentHood.name} (${faNum(state.shopLevel)}/۳)`
+      : (isPassed ? 'تکمیل شد' : (c.comingSoon ? 'آپدیت بعدی' : 'شهر بعدی'));
+    return `
+      <div class="city-step ${cls}">
+        <span class="city-step-name">${escapeHtml(c.name)}</span>
+        <span class="city-step-sub">${escapeHtml(sub)}</span>
+      </div>
+    `;
+  }).join('<span class="city-step-arrow">←</span>');
+
+  const hoodPreview = nextHood ? nextHood.previewImage : currentHood.previewImage;
+  const nextCity = cityMove.nextCity;
+
+  const cityRelocationCardHtml = nextCity ? `
+    <div class="upgrade-item upgrade-card-visual city-transfer-card ${cityMove.ready ? 'ready' : ''}">
+      <div class="upgrade-thumb photo">
+        <img src="${nextCity.previewImage}" alt="${escapeHtml(nextCity.name)}" />
+      </div>
+      <div class="upgrade-body">
+        <span class="upgrade-title">انتقال به شهر ${escapeHtml(nextCity.name)} (${escapeHtml(nextCity.regionTag)})</span>
+        <span class="upgrade-desc">${escapeHtml(nextCity.summary)}</span>
+        ${!cityMove.ready && cityMove.reason ? `<span class="upgrade-lock-note">${escapeHtml(cityMove.reason)}</span>` : ''}
+      </div>
+      <div class="upgrade-cta">
+        ${cityMove.comingSoon
+          ? '<span class="status-badge unk">به‌زودی</span>'
+          : `<button class="gbtn gbtn-sm gbtn-teal" id="btnRelocateCity" ${cityMove.ready ? '' : 'disabled'}>
+               سفر (${faCompactPrice(nextCity.relocationCost)})
+             </button>`}
+      </div>
+    </div>
+  ` : '';
 
   const staffHtml = STAFF_UPGRADES.map((u) => {
     const owned = !!state.staff[u.id];
     return `
-      <div class="upgrade-item ${owned ? 'owned' : ''}">
-        <div>
+      <div class="upgrade-item upgrade-card-visual ${owned ? 'owned' : ''}">
+        <div class="upgrade-thumb icon-art">
+          <img src="${u.image}" alt="${escapeHtml(u.name)}" />
+        </div>
+        <div class="upgrade-body">
           <span class="upgrade-title">${u.name}</span>
           <span class="upgrade-desc">${u.desc}</span>
         </div>
-        ${owned
-        ? '<span class="status-badge ok">فعال</span>'
-        : `<button class="gbtn gbtn-sm gbtn-teal" data-hire="${u.id}" ${state.cash < u.cost ? 'disabled' : ''}>${faCompactPrice(u.cost)}</button>`}
+        <div class="upgrade-cta">
+          ${owned
+          ? '<span class="status-badge ok">فعال</span>'
+          : `<button class="gbtn gbtn-sm gbtn-teal" data-hire="${u.id}" ${state.cash < u.cost ? 'disabled' : ''}>${faCompactPrice(u.cost)}</button>`}
+        </div>
       </div>
     `;
   }).join('');
@@ -524,32 +622,52 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
   container.innerHTML = `
     <div class="full-panel-scene">
       <div class="scene-header">
-        <h2>${icon('shop', 'lg')} مدیریت و ارتقای ${escapeHtml(getFullShopTitle(state))}</h2>
-        <button class="gbtn gbtn-sm gbtn-gold" id="btnBackDeskShop">بازگشت به میز معامله</button>
+        <h2>${icon('shop', 'lg')} مدیریت ${escapeHtml(getFullShopTitle(state))} • ${escapeHtml(city.name)}</h2>
+        <button class="gbtn gbtn-sm gbtn-gold" id="btnBackDeskShop">بازگشت به میز</button>
+      </div>
+
+      <div class="city-roadmap-bar">
+        ${roadmapHtml}
       </div>
 
       <div class="shop-columns">
         <div class="game-card">
-          <div style="font-size:0.86rem; font-weight:900; color:var(--wood-dark);">ارتقای نمایشگاه و پرسنل</div>
+          <div style="font-size:0.86rem; font-weight:900; color:var(--wood-dark);">ارتقای محله، سفر به شهر جدید و پرسنل</div>
 
-          <div class="upgrade-item ${!nextShop ? 'owned' : ''}">
-            <div>
-              <span class="upgrade-title">سطح نمایشگاه: ${faNum(state.shopLevel)} از ۳</span>
-              <span class="upgrade-desc">${nextShop ? `${nextShop.tierTitle}: ${nextShop.desc}` : 'بالاترین سطح اتوگالری فعال است!'}</span>
+          <div class="upgrade-item upgrade-card-visual ${!nextHood ? 'owned' : ''}">
+            <div class="upgrade-thumb photo">
+              <img src="${hoodPreview}" alt="محله ${escapeHtml(nextHood ? nextHood.name : currentHood.name)}" />
             </div>
-            ${nextShop
-      ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeShop" ${state.cash < nextShop.cost ? 'disabled' : ''}>${faCompactPrice(nextShop.cost)}</button>`
-      : '<span class="status-badge ok">حداکثر</span>'}
+            <div class="upgrade-body">
+              <span class="upgrade-title">
+                ${nextHood
+                  ? `ارتقا به محله «${escapeHtml(nextHood.name)}» (سطح ${faNum(nextHood.level)} ${escapeHtml(city.name)})`
+                  : `محله «${escapeHtml(currentHood.name)}» — بالاترین سطح ${escapeHtml(city.name)}`}
+              </span>
+              <span class="upgrade-desc">${nextHood ? escapeHtml(nextHood.desc) : 'به بهترین محله این شهر رسیدی! حالا می‌تونی بری شهر بعدی.'}</span>
+            </div>
+            <div class="upgrade-cta">
+              ${nextHood
+                ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeShop" ${state.cash < nextHood.cost ? 'disabled' : ''}>${faCompactPrice(nextHood.cost)}</button>`
+                : '<span class="status-badge ok">تکمیل</span>'}
+            </div>
           </div>
 
-          <div class="upgrade-item ${!nextGarage ? 'owned' : ''}">
-            <div>
-              <span class="upgrade-title">ظرفیت پارکینگ: ${faNum(getGarageCapacity(state))} خودرو</span>
-              <span class="upgrade-desc">${nextGarage ? `افزایش ظرفیت به ${faNum(nextGarage.capacity)} جای پارک.` : 'ظرفیت پارکینگ کامل است!'}</span>
+          ${cityRelocationCardHtml}
+
+          <div class="upgrade-item upgrade-card-visual ${!nextGarage ? 'owned' : ''}">
+            <div class="upgrade-thumb icon-art">
+              <img src="${(nextGarage || GARAGE_LEVELS[0]).image}" alt="پارکینگ" />
             </div>
-            ${nextGarage
-      ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeGarage" ${state.cash < nextGarage.cost ? 'disabled' : ''}>${faCompactPrice(nextGarage.cost)}</button>`
-      : '<span class="status-badge ok">حداکثر</span>'}
+            <div class="upgrade-body">
+              <span class="upgrade-title">ظرفیت پارکینگ: ${faNum(getGarageCapacity(state))} خودرو</span>
+              <span class="upgrade-desc">${nextGarage ? `افزایش ظرفیت پارکینگ به ${faNum(nextGarage.capacity)} جای پارک.` : 'ظرفیت پارکینگ در حداکثر است!'}</span>
+            </div>
+            <div class="upgrade-cta">
+              ${nextGarage
+                ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeGarage" ${state.cash < nextGarage.cost ? 'disabled' : ''}>${faCompactPrice(nextGarage.cost)}</button>`
+                : '<span class="status-badge ok">حداکثر</span>'}
+            </div>
           </div>
 
           ${staffHtml}
@@ -567,7 +685,7 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
           ` : ''}
 
           <div class="game-card">
-            <div style="font-size:0.84rem; font-weight:900; color:var(--wood-dark);">کارنامه بنگاه</div>
+            <div style="font-size:0.84rem; font-weight:900; color:var(--wood-dark);">کارنامه بنگاه (${escapeHtml(city.name)} — ${escapeHtml(currentHood.name)})</div>
             <div class="stats-grid">
               <div class="stat-box">
                 <div class="stat-label">اعتبار</div>
@@ -582,10 +700,11 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
                 <div class="stat-val">${faNum(state.stats.totalBuys)} / ${faNum(state.stats.totalSells)}</div>
               </div>
               <div class="stat-box">
-                <div class="stat-label">مچ‌گیری</div>
-                <div class="stat-val" style="color:var(--teal-dark)">${faNum(state.stats.liarsCaught || 0)} بار</div>
+                <div class="stat-label">مچ‌گیری دلال‌ها</div>
+                <div class="stat-val" style="color:var(--teal-dark)">${faNum(state.stats.liarsCaught || 0)}</div>
               </div>
             </div>
+            <div class="ledger-row"><span>ضریب رونق بازار ${escapeHtml(city.name)}:</span><strong style="color:var(--teal-dark)">${city.marketPriceMult > 1 ? `+${faNum(Math.round((city.marketPriceMult - 1) * 100))}٪` : 'پایه'}</strong></div>
             <div class="ledger-row"><span>اجاره روزانه فعلی:</span><strong style="color:var(--red)">${faMillion(rent)}</strong></div>
             <div class="ledger-row" style="border:none;"><span>بهترین سود تک‌معامله:</span><strong style="color:var(--green)">${faMillion(state.stats.bestDealProfit)}</strong></div>
           </div>
@@ -606,6 +725,9 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
 
   const upShop = document.getElementById('btnUpgradeShop');
   if (upShop) upShop.onclick = upgradeShop;
+
+  const relocateBtn = document.getElementById('btnRelocateCity');
+  if (relocateBtn) relocateBtn.onclick = relocateToNextCity;
 
   const upGarage = document.getElementById('btnUpgradeGarage');
   if (upGarage) upGarage.onclick = upgradeGarage;
@@ -669,7 +791,7 @@ export function renderSettingsModal({ onToggleMute, onOpenTutorial, onOpenReset 
 
       <div class="test-tools-box">
         <div class="test-tools-title">حالت تست (نسخه آزمایشی)</div>
-        <div class="test-tools-sub">افزایش سریع سرمایه و اعتبار برای تست مراحل و ماشین‌های میلیاردی</div>
+        <div class="test-tools-sub">افزایش سریع سرمایه و اعتبار برای تست محله‌ها و سفر به شیراز</div>
         <div class="test-tools-btns">
           <button class="gbtn gbtn-sm gbtn-green" id="btnTestCash1B">+ ۱ میلیارد</button>
           <button class="gbtn gbtn-sm gbtn-gold" id="btnTestCash5B">+ ۵ میلیارد</button>
@@ -721,16 +843,16 @@ export function renderSettingsModal({ onToggleMute, onOpenTutorial, onOpenReset 
 export function renderWelcomeModal(onStart) {
   const modal = document.getElementById('modalWelcome');
   const body = document.getElementById('modalWelcomeBody');
-  const suggestions = ['اعتماد', 'پارس', 'ستاره', 'تهران', 'مشتی'];
+  const suggestions = ['اعتماد', 'خلیج', 'پارس', 'ساحل', 'ستاره'];
 
   body.innerHTML = `
-    <div style="font-size:0.82rem; font-weight:800; color:#fde68a;">خوش آمدی به دنیای خرید و فروش ماشین!</div>
+    <div style="font-size:0.82rem; font-weight:800; color:#fde68a;">شروع مسیر از محله بهمنی بوشهر تا شهرهای بزرگ!</div>
     <div class="signboard-preview">
-      <div class="signboard-sub">تابلوی رسمی نمایشگاه شما</div>
-      <div class="signboard-main" id="liveSignPreview">اتوگالری اعتماد</div>
+      <div class="signboard-sub">تابلوی رسمی بنگاه شما — بوشهر، محله بهمنی</div>
+      <div class="signboard-main" id="liveSignPreview">بنگاه بهمنی اعتماد</div>
     </div>
     <div style="font-size:0.8rem; font-weight:700;">اسم دلخواه بنگاهت رو بنویس تا تابلوش رو بزنیم سر درِ مغازه:</div>
-    <input type="text" class="shop-name-input" id="inputShopName" maxlength="18" placeholder="مثلاً: اعتماد، پارس، کارن..." value="اعتماد" />
+    <input type="text" class="shop-name-input" id="inputShopName" maxlength="18" placeholder="مثلاً: اعتماد، خلیج، پارس..." value="اعتماد" />
     <div class="name-chips">
       ${suggestions.map((s) => `<button type="button" class="name-chip" data-suggest="${s}">${s}</button>`).join('')}
     </div>
@@ -744,7 +866,7 @@ export function renderWelcomeModal(onStart) {
 
   const syncPreview = () => {
     const val = sanitizeShopName(input.value, 'اعتماد');
-    preview.textContent = `بنگاه سنتی ${val}`;
+    preview.textContent = `بنگاه بهمنی ${val}`;
   };
 
   syncPreview();
@@ -778,6 +900,8 @@ export function renderNewspaperModal(isMorningStart = false, onClosed = null) {
   const modal = document.getElementById('modalNewspaper');
   const body = document.getElementById('modalNewspaperBody');
   const news = getDailyNews(state);
+  const city = getCityConfig(state);
+  const hood = getNeighborhoodConfig(state);
   const shopTitle = escapeHtml(getFullShopTitle(state));
   const trendColor = news.dollarTrend === 'up' ? 'var(--red)' : (news.dollarTrend === 'down' ? 'var(--green)' : 'var(--teal-dark)');
   const newsImgPath = ASSETS.news(news.id);
@@ -785,18 +909,18 @@ export function renderNewspaperModal(isMorningStart = false, onClosed = null) {
   body.innerHTML = `
     <div class="news-top-bar">
       <span>سال دوازدهم • شماره ${faNum(1420 + state.day)}</span>
-      <span>چاپ صبح تهران • روز کاری ${faNum(state.day)}</span>
+      <span>چاپ صبح ${escapeHtml(city.newspaperCity)} • روز کاری ${faNum(state.day)}</span>
       <span>بها: ۵٬۰۰۰ تومان</span>
     </div>
 
     <div class="news-masthead">
       <div class="news-ear">
         <strong>ویژه‌نامه</strong>
-        <span>اتحادیه نمایشگاه‌داران</span>
+        <span>اتحادیه ${escapeHtml(city.name)}</span>
       </div>
       <div class="news-brand-center">
-        <div class="news-title-main">روزنامه صبح خودرو</div>
-        <div class="news-tagline">نخستین روزنامه تخصصی بازار اتومبیل، نرخ‌نامه و تحلیل معاملات پایتخت</div>
+        <div class="news-title-main">${escapeHtml(city.newspaperTitle)}</div>
+        <div class="news-tagline">${escapeHtml(city.newspaperTagline)}</div>
       </div>
       <div class="news-ear">
         <strong>نبض بازار</strong>
@@ -828,7 +952,7 @@ export function renderNewspaperModal(isMorningStart = false, onClosed = null) {
 
       <aside class="news-side-col">
         <div class="market-board">
-          <div class="market-board-title">تابلوی شاخص بازار امروز</div>
+          <div class="market-board-title">تابلوی شاخص بازار ${escapeHtml(city.name)}</div>
           <div class="market-row"><span>نرخ ارز (دلار):</span><strong style="color:${trendColor}">${news.dollarRate}</strong></div>
           <div class="market-row"><span>فضای معاملات:</span><strong>${news.marketMood}</strong></div>
           <div class="market-row"><span>داغ‌ترین بخش:</span><strong style="color:var(--teal-dark)">${news.hotSegment}</strong></div>
@@ -840,14 +964,16 @@ export function renderNewspaperModal(isMorningStart = false, onClosed = null) {
         </div>
 
         <div class="news-classified">
-          <div class="news-classified-head">نیازمندی‌ها و آگهی روز</div>
-          <div>«${shopTitle}» خریدار نقدی خودروی سالم و کارشناسی‌شده شما با بهترین قیمت!</div>
+          <div class="news-classified-head">آگهی ویژه نمایشگاه‌داران ${escapeHtml(city.name)}</div>
+          <div>
+            «${shopTitle}» (${escapeHtml(hood.name)}) خریدار نقدی خودروی سالم و کارشناسی‌شده شما با بهترین قیمت!
+          </div>
         </div>
       </aside>
     </div>
 
     <div class="news-footer-bar">
-      <button class="gbtn gbtn-teal gbtn-sm" id="btnCloseNewspaper" style="min-width:250px; padding:7px 14px; font-size:0.78rem;">
+      <button class="gbtn gbtn-teal gbtn-sm" id="btnCloseNewspaper" style="min-width:230px; padding:7px 14px; font-size:0.78rem;">
         ${icon('tea')} ${isMorningStart ? 'تا کردن روزنامه و باز کردن مغازه' : 'بستن روزنامه'}
       </button>
     </div>

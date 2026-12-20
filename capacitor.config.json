@@ -1,0 +1,13 @@
+{
+  "appId": "ir.bongahdar.game",
+  "appName": "بنگاه‌دار",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "backgroundColor": "#1c120d"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

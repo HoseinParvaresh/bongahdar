@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-apk/
+android/
+.playwright-cli/
+*.log
+.DS_Store
+.env
+.env.local
+.env.*.local

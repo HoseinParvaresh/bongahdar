@@ -2,14 +2,18 @@ import {
   CITIES,
   GARAGE_LEVELS,
   STAFF_UPGRADES,
+  ACHIEVEMENTS,
   MARKET_NEWS,
-  LOAN_AMOUNT,
-  LOAN_REPAY
+  LOAN_AMOUNT
 } from './data.js';
 import {
   computeLoanInterest,
-  canRelocateToNextCity
+  canRelocateToNextCity,
+  evaluateAchievement,
+  recordCarInAlbum,
+  applyStorePurchaseToState
 } from './logic.js';
+import { getStoreProduct, getStoreInfo, launchStorePurchase } from './billing.js';
 import { AudioFX } from './audio.js';
 import {
   state,
@@ -31,6 +35,7 @@ import {
   getWashCost,
   getRepairCost,
   getDailyRent,
+  getEffectiveLoanRepay,
   recalcCarValues,
   spawnCustomer
 } from './state.js';
@@ -47,6 +52,8 @@ let hooks = {
   renderDesk: () => { },
   renderGarage: () => { },
   renderShop: () => { },
+  renderCollection: () => { },
+  renderStore: () => { },
   renderHUD: () => { }
 };
 
@@ -60,15 +67,17 @@ export function testEngine() {
   const car = cust.carData;
   if (car.engineTested) return;
 
-  const cost = getEngineTestCost();
-  if (state.cash < cost) {
+  const cost = getEngineTestCost(state);
+  if (cost > 0 && state.cash < cost) {
     hooks.showToast('موجودی نقد برای تست استارت کافی نیست!');
     return;
   }
 
-  hooks.changeCash(-cost);
-  state.dayLog.extraSpent += cost;
-  state.stats.totalProfit -= cost;
+  if (cost > 0) {
+    hooks.changeCash(-cost);
+    state.dayLog.extraSpent += cost;
+    state.stats.totalProfit -= cost;
+  }
 
   car.engineTested = true;
   const hasMechIssue = car.defects.some((d) => d.engineClue);
@@ -123,20 +132,25 @@ export function confrontSeller() {
   cust.forcedMood = 'shocked';
   cust.dialogue = pickDialogue(dialogues.caught, cust.dialogue);
 
-  cust.secretLimit = Math.max(70, Math.min(Math.round(car.realValue * 0.96), Math.round(cust.secretLimit * 0.88)));
-  const droppedOffer = Math.max(cust.secretLimit + 6, Math.round(cust.currentOffer * 0.80));
+  const hasScanner = !!state.staff?.diagScanner;
+  const limitMult = hasScanner ? 0.80 : 0.88;
+  const offerMult = hasScanner ? 0.72 : 0.80;
+  const repGain = hasScanner ? 3 : 2;
+
+  cust.secretLimit = Math.max(70, Math.min(Math.round(car.realValue * 0.96), Math.round(cust.secretLimit * limitMult)));
+  const droppedOffer = Math.max(cust.secretLimit + 6, Math.round(cust.currentOffer * offerMult));
   cust.currentOffer = Math.min(cust.currentOffer - 5, droppedOffer);
 
   cust.sliderMax = cust.currentOffer;
   cust.sliderMin = Math.max(50, Math.round(cust.currentOffer * 0.55));
   cust.playerOffer = clamp(Math.round(cust.currentOffer * 0.88), cust.sliderMin, cust.sliderMax);
 
-  state.reputation = clamp(state.reputation + 2, 0, 100);
+  state.reputation = clamp(state.reputation + repGain, 0, 100);
   state.stats.liarsCaught = (state.stats.liarsCaught || 0) + 1;
 
   AudioFX.playSFX('stamp');
   AudioFX.playVoice(cust, 'caught', cust.dialogue);
-  hooks.showToast('مچشو گرفتی! قیمتش شکست و ۲ امتیاز اعتبار گرفتی!');
+  hooks.showToast(`مچشو گرفتی! قیمتش شکست و ${faNum(repGain)} امتیاز اعتبار گرفتی!`);
   saveState();
   hooks.renderHUD();
   hooks.renderDesk(true);
@@ -321,6 +335,7 @@ function completeDeal(finalPrice) {
     car.defectsRevealed = true;
     car.inspected = true;
     state.garage.push(car);
+    state.album = recordCarInAlbum(state.album, car, 'buy');
     hooks.changeCash(-finalPrice);
     state.dayLog.buys += 1;
     state.dayLog.buySpent += finalPrice;
@@ -338,6 +353,7 @@ function completeDeal(finalPrice) {
     const totalCost = car.paidPrice + car.spentUpgrades;
     const profit = finalPrice - totalCost;
     state.garage = state.garage.filter((c) => c.uid !== car.uid);
+    state.album = recordCarInAlbum(state.album, car, 'sell');
     hooks.changeCash(finalPrice);
     state.dayLog.sells += 1;
     state.dayLog.sellEarned += finalPrice;
@@ -348,7 +364,7 @@ function completeDeal(finalPrice) {
     let repDelta = 0;
     if (car.defects.length === 0 && car.washed) repDelta = 5;
     else if (car.defects.length === 0) repDelta = 2;
-    else if (cust.archetypeId === 'elder' || cust.archetypeId === 'vip') repDelta = -4;
+    else if (['elder', 'vip', 'ladyvip', 'lady', 'auntie'].includes(cust.archetypeId)) repDelta = -4;
     state.reputation = clamp(state.reputation + repDelta, 0, 100);
 
     dealSummary = {
@@ -367,6 +383,7 @@ function completeDeal(finalPrice) {
   hooks.renderHUD();
   hooks.renderGarage();
   hooks.renderShop();
+  hooks.renderCollection();
   hooks.openContractModal(dealSummary);
 }
 
@@ -390,7 +407,7 @@ function syncActiveBuyerValuation(car) {
   recalcCarValues(car, state);
   const ratio = car.realValue / oldReal;
   const isNowMint = car.washed && car.defects.length === 0;
-  const mintBoost = isNowMint && !cust._mintBoosted && (cust.archetypeId === 'vip' || cust.archetypeId === 'youth') ? 1.08 : 1;
+  const mintBoost = isNowMint && !cust._mintBoosted && ['vip', 'ladyvip', 'youth', 'stylish'].includes(cust.archetypeId) ? 1.08 : 1;
   if (ratio > 1.01 || mintBoost > 1) {
     const mult = ratio * mintBoost;
     cust.secretLimit = Math.round(cust.secretLimit * mult);
@@ -544,6 +561,16 @@ export function hireStaff(staffId) {
   }
   hooks.changeCash(-cfg.cost);
   state.staff[staffId] = true;
+  if (staffId === 'detailer') {
+    state.garage.forEach((c) => recalcCarValues(c, state));
+    if (state.currentCustomer?.type === 'buy') {
+      const car = getCustomerCar(state.currentCustomer);
+      if (car) syncActiveBuyerValuation(car);
+    }
+  }
+  if (staffId === 'advertiser' && !state.dayEnded) {
+    state.customersPerDay += 1;
+  }
   AudioFX.playSFX('cash');
   hooks.showToast(`${cfg.name} فعال شد!`);
   saveState();
@@ -562,7 +589,7 @@ export function payLoan() {
   if (state.loanDebt <= 0 || state.cash < state.loanDebt) return;
   const amt = state.loanDebt;
   state.loanDebt = 0;
-  state.stats.totalProfit -= computeLoanInterest(LOAN_REPAY, LOAN_AMOUNT);
+  state.stats.totalProfit -= computeLoanInterest(amt, LOAN_AMOUNT);
   hooks.changeCash(-amt);
   AudioFX.playSFX('cash');
   hooks.showToast('وام اضطراری کاملاً تسویه شد!');
@@ -573,7 +600,8 @@ export function payLoan() {
 
 export function takeEmergencyLoan() {
   if (state.loanDebt > 0) return;
-  state.loanDebt = LOAN_REPAY;
+  const repayAmt = getEffectiveLoanRepay(state);
+  state.loanDebt = repayAmt;
   hooks.changeCash(LOAN_AMOUNT);
   AudioFX.playSFX('cash');
   hooks.showToast(`وام ${faMillion(LOAN_AMOUNT)} واریز شد!`);
@@ -588,6 +616,7 @@ export function quickAuctionCar(uid) {
   const price = Math.max(60, Math.round(car.realValue * 0.75));
   const profit = price - (car.paidPrice + car.spentUpgrades);
   state.garage = state.garage.filter((c) => c.uid !== uid);
+  state.album = recordCarInAlbum(state.album, car, 'sell');
   hooks.changeCash(price);
   state.dayLog.sells += 1;
   state.dayLog.sellEarned += price;
@@ -597,6 +626,7 @@ export function quickAuctionCar(uid) {
   hooks.showToast(`${car.modelName} به قیمت فوری ${faMillion(price)} حراج شد.`);
   saveState();
   hooks.renderGarage();
+  hooks.renderCollection();
   hooks.openDayEndModal();
 }
 
@@ -606,7 +636,7 @@ export function startNextDay() {
   hooks.changeCash(-rent);
   state.stats.totalProfit -= rent;
   state.day += 1;
-  state.customersPerDay = randInt(4, 5);
+  state.customersPerDay = randInt(4, 5) + (state.staff?.advertiser ? 1 : 0);
   state.customerIndex = 0;
   state.hadBuyerToday = false;
   state.dayEnded = false;
@@ -645,4 +675,62 @@ export function grantTestReputation(delta = 20) {
   );
   saveState();
   hooks.renderAll();
+}
+
+export function claimAchievement(achId) {
+  const ach = ACHIEVEMENTS.find((a) => a.id === achId);
+  if (!ach) return;
+  if (!Array.isArray(state.claimedAchievements)) state.claimedAchievements = [];
+  if (state.claimedAchievements.includes(achId)) return;
+  const evalRes = evaluateAchievement(ach, state);
+  if (!evalRes.unlocked) return;
+
+  state.claimedAchievements.push(achId);
+  hooks.changeCash(ach.reward);
+  AudioFX.playSFX('cash');
+  hooks.spawnSparkles();
+  hooks.showToast(`افتخار «${ach.title}» ثبت شد! +${faMillion(ach.reward)} پاداش!`);
+  saveState();
+  hooks.renderAll();
+}
+
+export async function purchaseStoreProduct(productId, storeId = state.billing?.preferredStore || 'bazaar') {
+  const product = getStoreProduct(productId);
+  const store = getStoreInfo(storeId);
+  if (!product) {
+    hooks.showToast('بسته مورد نظر پیدا نشد!');
+    return { ok: false };
+  }
+  if (product.oneTime && state.billing?.starterPackPurchased) {
+    hooks.showToast('استارترپک قبلاً برای این بنگاه فعال شده است.');
+    return { ok: false };
+  }
+
+  const billingRes = await launchStorePurchase(store.id, product.id);
+  if (!billingRes.ok) {
+    hooks.showToast(billingRes.reason || `پرداخت از طریق ${store.name} انجام نشد.`);
+    return billingRes;
+  }
+
+  const prevCash = state.cash;
+  const applied = applyStorePurchaseToState(state, product, store.id, billingRes.orderId);
+  if (!applied.ok) {
+    hooks.showToast(applied.reason || 'خطا در اعمال بسته خریداری‌شده');
+    return applied;
+  }
+
+  // Revert direct cash addition and play animated cash delta via hooks.changeCash
+  state.cash = prevCash;
+  hooks.changeCash(applied.cashAdded);
+  AudioFX.playSFX('cash');
+  hooks.spawnSparkles();
+
+  const msg = product.id === 'starter_pack'
+    ? `استارترپک از ${store.name} فعال شد! +${faMillion(applied.cashAdded)} و پاداش‌های ویژه دریافت شد!`
+    : `خرید از ${store.name} با موفقیت انجام شد! +${faMillion(applied.cashAdded)}`;
+  hooks.showToast(msg);
+
+  saveState();
+  hooks.renderAll();
+  return { ok: true, ...applied };
 }

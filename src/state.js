@@ -4,13 +4,16 @@ import {
   CAR_MODELS,
   DEFECT_POOL,
   ARCHETYPES,
+  CUSTOMER_TRAITS,
   CITIES,
   DIALECT_DIALOGUES,
   GARAGE_LEVELS,
   MARKET_NEWS,
   WASH_BONUS,
   BASE_INSPECT_COST,
-  BASE_WASH_COST
+  BASE_WASH_COST,
+  LOAN_REPAY,
+  ACCOUNTANT_LOAN_REPAY
 } from './data.js';
 import {
   sanitizeShopName,
@@ -20,8 +23,13 @@ import {
   formatCompactPrice,
   getEngineTestCost as logicGetEngineTestCost,
   getTeaCost,
+  computeInspectCost,
+  computeWashCost,
+  computeDailyRent,
+  computeLoanRepay,
   pickNonRepeating,
-  getCityById
+  getCityById,
+  transliteratePersianName
 } from './logic.js';
 
 export const faNum = formatFaInt;
@@ -89,11 +97,15 @@ export function getDailyRent(s = state) {
   const base = s.day <= 3 ? 15 : (s.day <= 6 ? 20 : 25);
   const city = getCityConfig(s);
   const hood = getNeighborhoodConfig(s);
-  return base + (city.rentBonus || 0) + (hood.extraRent || 0);
+  return computeDailyRent(base + (city.rentBonus || 0) + (hood.extraRent || 0), s?.staff);
 }
 
-export function getEngineTestCost() {
-  return logicGetEngineTestCost();
+export function getEffectiveLoanRepay(s = state) {
+  return computeLoanRepay(LOAN_REPAY, ACCOUNTANT_LOAN_REPAY, s?.staff);
+}
+
+export function getEngineTestCost(s = state) {
+  return logicGetEngineTestCost(s?.staff);
 }
 
 export function getCalmTeaCost(s = state) {
@@ -101,11 +113,11 @@ export function getCalmTeaCost(s = state) {
 }
 
 export function getInspectCost(s = state) {
-  return s.staff.expert ? Math.round(BASE_INSPECT_COST * 0.5) : BASE_INSPECT_COST;
+  return computeInspectCost(BASE_INSPECT_COST, s?.staff);
 }
 
 export function getWashCost(s = state) {
-  return s.staff.mechanic ? Math.round(BASE_WASH_COST * 0.7) : BASE_WASH_COST;
+  return computeWashCost(BASE_WASH_COST, s?.staff);
 }
 
 export function getRepairCost(baseCost, s = state) {
@@ -137,7 +149,8 @@ export function recalcCarValues(car, s = state) {
     defectMult *= def.multiplier;
   }
 
-  const washAdd = car.washed ? Math.round(WASH_BONUS * (news.washMult || 1)) : 0;
+  const detailerBonus = s?.staff?.detailer ? 12 : 0;
+  const washAdd = car.washed ? Math.round((WASH_BONUS + detailerBonus) * (news.washMult || 1)) : 0;
   car.realValue = Math.max(90, Math.round(car.apparentValue * defectMult + washAdd));
   return car;
 }
@@ -224,28 +237,47 @@ export function spawnCustomer(s) {
     type = Math.random() < 0.5 ? 'sell' : 'buy';
   }
 
+  const hood = getNeighborhoodConfig(s);
   const canSpawnVip = s.shopLevel >= 3 || (s.shopLevel >= 2 && s.reputation >= 60) || (city.id !== 'bushehr' && s.shopLevel >= 2);
-  let archetype;
-  if (type === 'sell') {
-    const pool = [ARCHETYPES.elder, ARCHETYPES.dealer, ARCHETYPES.youth, ARCHETYPES.urgent];
-    if (canSpawnVip && Math.random() < 0.26) pool.push(ARCHETYPES.vip);
-    archetype = pick(pool);
-  } else {
-    const pool = [ARCHETYPES.elder, ARCHETYPES.dealer, ARCHETYPES.youth];
-    if (canSpawnVip && Math.random() < 0.35) pool.push(ARCHETYPES.vip);
-    archetype = pick(pool);
-    s.hadBuyerToday = true;
-  }
+  const registeredKeys = Object.keys(hood.characters || {}).filter(
+    (k) => ARCHETYPES[k] && Array.isArray(hood.characters[k]) && hood.characters[k].length > 0
+  );
+
+  const buildPool = (isSell) => {
+    const base = [];
+    for (const key of registeredKeys) {
+      const arch = ARCHETYPES[key];
+      if (!isSell && arch.sellerOnly) continue;
+      if ((arch.minLevel || 1) >= 2 && !canSpawnVip) continue;
+      base.push(arch);
+    }
+    if (base.length > 0) return base;
+    return isSell
+      ? [ARCHETYPES.elder, ARCHETYPES.dealer, ARCHETYPES.youth, ARCHETYPES.urgent]
+      : [ARCHETYPES.elder, ARCHETYPES.dealer, ARCHETYPES.youth];
+  };
+
+  const pool = buildPool(type === 'sell');
+  const archetype = pick(pool);
+  if (type === 'buy') s.hadBuyerToday = true;
 
   const spriteVariant = getNeighborhoodCharacterVariant(archetype.id, s);
   const dialogues = getCityDialogues(archetype.id, s);
-  const name = pick(spriteVariant.names);
+  const name = spriteVariant.persianName
+    || (Array.isArray(spriteVariant.names) && spriteVariant.names.length > 0 ? pick(spriteVariant.names) : '')
+    || transliteratePersianName(spriteVariant.fileNamePrefix || spriteVariant.id)
+    || 'مشتری';
   const archetypeTitle = spriteVariant.title || archetype.title;
+  const gender = spriteVariant.gender || (archetype.gender === 'female' ? 'female' : 'male');
   const voicePitchOffset = randInt(-14, 14);
+  let trait = pick(CUSTOMER_TRAITS);
+  if (type === 'buy' && s.staff?.advertiser && Math.random() < 0.45) {
+    trait = CUSTOMER_TRAITS.find((t) => t.id === 'generous') || trait;
+  }
 
   const patienceBonus = s.staff.teaBoy ? 1.2 : 1.0;
   const repPatienceAdd = s.reputation >= 70 ? 6 : (s.reputation <= 30 ? -6 : 0);
-  const maxPatience = Math.max(45, Math.round(archetype.maxPatience * patienceBonus) + repPatienceAdd);
+  const maxPatience = Math.max(45, Math.round(archetype.maxPatience * patienceBonus * (trait.patienceMult || 1)) + repPatienceAdd);
 
   let car;
   let initialOffer;
@@ -260,16 +292,20 @@ export function spawnCustomer(s) {
     if (archetype.id === 'urgent') {
       secretLimit = Math.round(car.realValue * randFloat(0.74, 0.85));
       initialOffer = Math.round(car.apparentValue * randFloat(0.92, 1.06));
-    } else if (archetype.id === 'elder') {
-      secretLimit = Math.round(car.realValue * randFloat(0.92, 1.02));
+    } else if (archetype.id === 'elder' || archetype.id === 'lady' || archetype.id === 'auntie') {
+      secretLimit = Math.round(car.realValue * randFloat(0.91, 1.02));
       initialOffer = Math.round(car.realValue * randFloat(1.06, 1.16));
+    } else if (archetype.id === 'driver') {
+      secretLimit = Math.round(car.realValue * randFloat(0.84, 0.95));
+      initialOffer = Math.round(car.apparentValue * randFloat(1.04, 1.18));
     } else if (archetype.id === 'dealer') {
       secretLimit = Math.round(car.realValue * randFloat(0.94, 1.08));
       initialOffer = Math.round(car.apparentValue * randFloat(1.20, 1.36));
-    } else if (archetype.id === 'vip') {
+    } else if (archetype.id === 'vip' || archetype.id === 'ladyvip') {
       secretLimit = Math.round(car.realValue * randFloat(0.95, 1.05));
       initialOffer = Math.round(car.apparentValue * randFloat(1.12, 1.24));
     } else {
+      // youth & stylish
       secretLimit = Math.round(car.realValue * randFloat(0.88, 1.0));
       initialOffer = Math.round(car.apparentValue * randFloat(1.10, 1.24));
     }
@@ -297,21 +333,34 @@ export function spawnCustomer(s) {
     const isMint = car.washed && car.defects.length === 0;
     const repBonus = 1 + ((s.reputation - 50) / 100) * 0.08;
 
-    if (archetype.id === 'vip') {
+    if (archetype.id === 'vip' || archetype.id === 'ladyvip') {
       secretLimit = Math.round(car.realValue * (isMint ? randFloat(1.26, 1.38) : randFloat(1.05, 1.15)) * repBonus);
       initialOffer = Math.round(car.realValue * (isMint ? randFloat(1.04, 1.14) : randFloat(0.88, 0.98)));
-    } else if (archetype.id === 'youth' && isMint) {
+    } else if ((archetype.id === 'youth' || archetype.id === 'stylish') && isMint) {
       secretLimit = Math.round(car.realValue * randFloat(1.22, 1.32) * repBonus);
       initialOffer = Math.round(car.realValue * randFloat(0.98, 1.10));
-    } else if (archetype.id === 'elder') {
+    } else if (archetype.id === 'lady') {
+      secretLimit = Math.round(car.realValue * (isMint ? randFloat(1.16, 1.26) : randFloat(1.02, 1.12)) * repBonus);
+      initialOffer = Math.round(car.realValue * randFloat(0.89, 0.99));
+    } else if (archetype.id === 'elder' || archetype.id === 'auntie') {
       secretLimit = Math.round(car.realValue * randFloat(1.04, 1.15) * repBonus);
       initialOffer = Math.round(car.realValue * randFloat(0.88, 0.98));
+    } else if (archetype.id === 'driver') {
+      secretLimit = Math.round(car.realValue * randFloat(1.01, 1.12) * repBonus);
+      initialOffer = Math.round(car.realValue * randFloat(0.82, 0.93));
     } else if (archetype.id === 'dealer') {
       secretLimit = Math.round(car.realValue * randFloat(0.98, 1.12) * repBonus);
       initialOffer = Math.round(car.realValue * randFloat(0.74, 0.86));
     } else {
       secretLimit = Math.round(car.realValue * randFloat(1.08, 1.20) * repBonus);
       initialOffer = Math.round(car.realValue * randFloat(0.85, 0.96));
+    }
+
+    if (trait.priceBias && trait.priceBias !== 1) {
+      secretLimit = Math.round(secretLimit * trait.priceBias);
+    }
+    if (trait.washBonus && car.washed) {
+      secretLimit = Math.round(secretLimit * trait.washBonus);
     }
 
     if (initialOffer >= secretLimit - 8) {
@@ -339,11 +388,13 @@ export function spawnCustomer(s) {
     cityId: city.id,
     neighborhoodLevel: s.shopLevel,
     archetypeId: archetype.id,
-    spriteId: spriteVariant.id,
-    gender: spriteVariant.gender || 'male',
+    spriteId: spriteVariant.fileNamePrefix || spriteVariant.id,
+    spriteFlag: spriteVariant.flag || null,
+    gender,
     voicePitchOffset,
     archetypeTitle,
     name,
+    trait,
     carUid: car.uid,
     carData: type === 'sell' ? car : null,
     maxPatience,
@@ -394,7 +445,16 @@ export function createFreshState() {
     staff: {
       teaBoy: false,
       expert: false,
-      mechanic: false
+      mechanic: false,
+      detailer: false,
+      diagScanner: false,
+      advertiser: false,
+      accountant: false
+    },
+    billing: {
+      preferredStore: 'bazaar',
+      starterPackPurchased: false,
+      purchaseHistory: []
     },
     dailyNewsId: 'normal',
     garage: [],
@@ -410,6 +470,8 @@ export function createFreshState() {
       bgmVolume: 0.35,
       sfxVolume: 0.8
     },
+    claimedAchievements: [],
+    album: {},
     dayLog: { buys: 0, buySpent: 0, sells: 0, sellEarned: 0, extraSpent: 0 },
     stats: {
       totalBuys: 0,

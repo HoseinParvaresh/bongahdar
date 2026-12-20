@@ -259,6 +259,30 @@ body {
   white-space: nowrap;
 }
 
+.cash-plus-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 1.5px 0 var(--ink);
+  transition: transform 0.08s ease;
+}
+.cash-plus-btn:active {
+  transform: translateY(1.5px);
+}
+.cash-plus-btn .game-icon {
+  width: 12px;
+  height: 12px;
+}
+
 .cash-delta {
   position: absolute;
   left: 50%;
@@ -354,6 +378,41 @@ body {
   justify-content: center;
   pointer-events: none;
 }
+.hud-count-dot.album-dot {
+  background: #fde68a;
+  color: var(--wood-dark);
+}
+.hud-count-dot.store-offer-dot {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  color: var(--ink);
+}
+.hud-store-btn {
+  background: linear-gradient(180deg, #fef3c7 0%, #fcd34d 100%);
+}
+.hud-store-btn.active {
+  background: linear-gradient(180deg, #2dd4bf 0%, #0f766e 100%);
+  color: #ffffff;
+}
+
+.hud-alert-dot {
+  position: absolute;
+  top: -9px;
+  left: -7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  border: 2px solid var(--ink);
+  font-size: 0.6rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  animation: pulseBtn 1.4s ease-in-out infinite;
+}
 
 /* صحنه‌های اصلی */
 .game-canvas {
@@ -385,7 +444,7 @@ body {
 
 /* صحنه میز معامله (نمایشگاه تمام‌صفحه با همگام‌سازی خودکار ابعاد روی هر گوشی) */
 .desk-scene {
-  --console-w: clamp(206px, 24%, 248px);
+  --console-w: clamp(238px, 27%, 278px);
   --console-left: max(10px, env(safe-area-inset-left));
   --console-reserve: calc(var(--console-w) + var(--console-left) + 10px);
   width: 100%;
@@ -606,6 +665,42 @@ body {
   color: #ffffff;
 }
 
+.trait-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 0.58rem;
+  font-weight: 800;
+  color: #dfd0b8;
+  overflow: hidden;
+}
+.trait-chip {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-weight: 900;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.trait-chip.good {
+  background: #14532d;
+  color: #bbf7d0;
+}
+.trait-chip.warn {
+  background: #7c2d12;
+  color: #fed7aa;
+}
+.trait-chip.info {
+  background: #134e4a;
+  color: #99f6e4;
+}
+.trait-hint {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+}
+
 .patience-row {
   display: flex;
   align-items: center;
@@ -676,23 +771,6 @@ body {
   position: relative;
 }
 
-.car-floor-shadow {
-  position: absolute;
-  bottom: -4px;
-  width: 88%;
-  max-width: 480px;
-  height: 26px;
-  border-radius: 50%;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(12, 8, 5, 0.74) 0%,
-    rgba(12, 8, 5, 0.38) 55%,
-    rgba(12, 8, 5, 0) 78%
-  );
-  pointer-events: none;
-  z-index: 1;
-}
-
 .car-sprite {
   position: relative;
   z-index: 2;
@@ -701,7 +779,7 @@ body {
   max-height: clamp(210px, 56dvh, 320px);
   object-fit: contain;
   object-position: bottom center;
-  filter: drop-shadow(0 6px 5px rgba(15, 9, 5, 0.42));
+  filter: drop-shadow(-7px 8px 6px rgba(15, 9, 5, 0.42));
 }
 
 .car-sprite-wrap.washed::before,
@@ -969,13 +1047,19 @@ input[type="range"].gradient-slider::-moz-range-thumb {
 .slider-bounds {
   display: flex;
   justify-content: space-between;
-  font-size: 0.62rem;
-  font-weight: 800;
+  font-size: 0.65rem;
+  font-weight: 900;
   color: var(--ink-muted);
 }
 .slider-bounds span {
   direction: rtl;
   unicode-bidi: isolate;
+}
+.slider-bounds .bound-tag.safe {
+  color: var(--green);
+}
+.slider-bounds .bound-tag.risky {
+  color: var(--red);
 }
 
 .hint-warn {
@@ -997,8 +1081,11 @@ input[type="range"].gradient-slider::-moz-range-thumb {
 
 .console-row-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.48fr 1fr;
   gap: 5px;
+}
+.console-row-2 .gbtn {
+  white-space: nowrap;
 }
 
 /* دکمه‌های سه‌بعدی بازی */
@@ -1154,8 +1241,14 @@ input[type="range"].gradient-slider::-moz-range-thumb {
 
 .garage-top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
+}
+.garage-card-bottom {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 .garage-thumb {
   width: 124px;
@@ -1177,21 +1270,49 @@ input[type="range"].gradient-slider::-moz-range-thumb {
 
 .garage-money-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+  gap: 5px;
   font-size: 0.72rem;
   font-weight: 800;
   background: var(--paper-dark);
   border-radius: 8px;
-  padding: 4px 8px;
+  padding: 5px 8px;
+}
+
+.garage-est-pill {
+  font-size: 0.65rem;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  white-space: nowrap;
+}
+.garage-est-pill.pos {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.garage-est-pill.neg {
+  background: var(--red-bg);
+  color: var(--red);
+}
+.garage-est-pill.zero {
+  background: #e5e7eb;
+  color: #374151;
 }
 
 .upgrade-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
 }
 .upgrade-row .gbtn {
-  flex: 1 1 46%;
+  width: 100%;
+  font-size: 0.7rem;
+  padding: 6px 8px;
+  white-space: nowrap;
 }
 
 .shop-columns {
@@ -1201,61 +1322,831 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   align-items: start;
 }
 
-/* مسیر پیشرفت شهرها (بوشهر -> شیراز -> اصفهان -> تهران) */
-.city-roadmap-bar {
+/* تب‌های داخلی بخش مدیریت (ارتقا و پرسنل / نقشه شهرها) */
+.shop-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shop-subtabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(18, 11, 7, 0.55);
+  border: 2px solid rgba(253, 246, 231, 0.2);
+  border-radius: 12px;
+  padding: 3px;
+}
+
+.shop-subtab {
+  position: relative;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 900;
+  padding: 4px 11px;
+  border-radius: 9px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: #e7d8c3;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.12s ease;
+}
+.shop-subtab.active {
+  background: linear-gradient(180deg, #fef3c7 0%, #f59e0b 100%);
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+}
+.subtab-ready-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  border: 1.5px solid var(--ink);
+  display: inline-block;
+}
+
+/* کارت‌های عریض شهرها در ردیف افقی با اسکرول نامرئی */
+.cities-visual-grid {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  scroll-behavior: smooth;
+  padding: 2px 2px 4px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.cities-visual-grid::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.city-landmark-card {
+  flex: 0 0 clamp(275px, 34%, 340px);
+  scroll-snap-align: start;
+  background: linear-gradient(180deg, #fffdf8 0%, #f3e6cc 100%);
+  border: 2.5px solid var(--ink);
+  border-radius: 15px;
+  box-shadow: 0 4px 0 var(--ink);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.city-landmark-card.current {
+  border-color: var(--gold);
+  box-shadow: 0 4px 0 #92400e, 0 0 0 2px var(--ink);
+}
+.city-landmark-card.ready {
+  border-color: var(--teal-main);
+  box-shadow: 0 4px 0 var(--teal-dark), 0 0 0 2px var(--ink);
+}
+.city-landmark-card.soon {
+  opacity: 0.88;
+}
+
+.city-card-banner {
+  position: relative;
+  height: clamp(78px, 19dvh, 118px);
+  flex-shrink: 0;
+  overflow: hidden;
+  border-bottom: 2.5px solid var(--ink);
+}
+.city-card-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0.55;
+  mix-blend-mode: luminosity;
+}
+.city-landmark-card.current .city-card-photo,
+.city-landmark-card.ready .city-card-photo {
+  opacity: 0.78;
+  mix-blend-mode: normal;
+}
+.city-card-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(16, 10, 6, 0.22) 0%, rgba(16, 10, 6, 0.28) 45%, rgba(16, 10, 6, 0.88) 100%);
+}
+.city-card-top-badges {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  left: 6px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  background: rgba(253, 246, 231, 0.1);
-  border: 2px solid rgba(253, 246, 231, 0.22);
-  border-radius: 13px;
-  padding: 7px 10px;
-  overflow-x: auto;
-  flex-shrink: 0;
+  gap: 4px;
+  z-index: 2;
 }
-.city-step {
-  flex: 1;
-  min-width: 112px;
-  background: rgba(42, 28, 20, 0.85);
-  border: 2px solid #724d36;
-  border-radius: 10px;
-  padding: 5px 8px;
-  text-align: center;
+.city-status-ribbon {
+  font-size: 0.58rem;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  background: #e7e5e4;
+  color: #292524;
+  white-space: nowrap;
+}
+.city-status-ribbon.current {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  color: var(--ink);
+}
+.city-status-ribbon.ready {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+  color: #ffffff;
+}
+.city-status-ribbon.passed {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.city-status-ribbon.next {
+  background: var(--teal-soft);
+  color: var(--teal-dark);
+}
+.city-bonus-pill {
+  font-size: 0.57rem;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(20, 14, 10, 0.84);
+  color: #fde68a;
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  white-space: nowrap;
+}
+.city-card-title-overlay {
+  position: absolute;
+  bottom: 6px;
+  right: 8px;
+  left: 8px;
+  z-index: 2;
+  color: #ffffff;
+}
+.city-card-name {
+  font-size: 1.02rem;
+  font-weight: 900;
+  line-height: 1.15;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.78);
+}
+.city-card-region {
+  font-size: 0.61rem;
+  font-weight: 700;
+  color: #fde68a;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.city-card-content {
+  padding: 7px 8px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  color: #dfd0b8;
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
 }
-.city-step.active {
-  background: linear-gradient(180deg, #fef3c7 0%, #f59e0b 100%);
-  border-color: var(--ink);
-  color: var(--ink);
-  box-shadow: 0 3px 0 var(--ink);
+.city-landmarks-line {
+  font-size: 0.61rem;
+  font-weight: 800;
+  color: var(--teal-dark);
+  background: rgba(15, 118, 110, 0.1);
+  border: 1.5px solid rgba(15, 118, 110, 0.25);
+  border-radius: 8px;
+  padding: 3px 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.38;
+  min-width: 0;
 }
-.city-step.passed {
+.city-card-summary {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.city-hoods-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.city-hood-chip {
+  font-size: 0.59rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 7px;
+  border: 1.5px solid var(--ink);
+  background: var(--paper-dark);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.city-hood-chip.active {
+  background: var(--gold-soft);
+  border-color: var(--brass);
+  color: var(--wood-dark);
+}
+.city-hood-chip.done {
   background: var(--green-bg);
   border-color: var(--green);
   color: var(--green);
 }
-.city-step.soon {
-  opacity: 0.65;
-  border-style: dashed;
+.city-card-footer {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px dashed #cbb89d;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
 }
-.city-step-name {
-  font-size: 0.78rem;
+.city-rent-note {
+  font-size: 0.61rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+.city-cta-btn,
+.city-cta-badge {
+  width: 100%;
+  justify-content: center;
+}
+
+/* آلبوم و افتخارات یکپارچه */
+.collection-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.album-progress-pill {
+  background: rgba(18, 11, 7, 0.6);
+  border: 2px solid rgba(253, 246, 231, 0.25);
+  border-radius: 999px;
+  padding: 4px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #fde68a;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.album-progress-mini {
+  width: 66px;
+  height: 7px;
+  border-radius: 999px;
+  background: #1a110b;
+  border: 1px solid #8a654a;
+  overflow: hidden;
+}
+.album-progress-mini-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b 0%, #22c55e 100%);
+  transition: width 0.25s ease;
+}
+
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  flex: 1;
+  align-content: start;
+}
+
+.album-car-card {
+  background: linear-gradient(180deg, #fffdf8 0%, #f3e6cc 100%);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 3.5px 0 var(--ink);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: transform 0.14s ease;
+}
+.album-car-card.unlocked {
+  background: linear-gradient(180deg, #fffef9 0%, #fef3c7 100%);
+  border-color: #b45309;
+  box-shadow: 0 3.5px 0 #78350f;
+}
+.album-car-card.locked {
+  background: linear-gradient(180deg, #f5f2eb 0%, #e5decb 100%);
+  opacity: 0.84;
+}
+
+.album-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.album-tier-tag {
+  font-size: 0.57rem;
   font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
 }
-.city-step-sub {
+.album-tier-tag.tier-1 {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+.album-tier-tag.tier-2 {
+  background: #fef3c7;
+  color: #92400e;
+}
+.album-tier-tag.tier-3 {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+.album-color-tag {
+  font-size: 0.59rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+
+.album-photo-frame {
+  height: 76px;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  background: linear-gradient(180deg, #e7f3f1 0%, #f7efe0 68%, #d2c1a2 68%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  overflow: hidden;
+}
+.album-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: filter 0.25s ease, opacity 0.25s ease;
+}
+.album-car-card.locked .album-photo-frame img {
+  filter: grayscale(1) contrast(0.9) brightness(0.92);
+  opacity: 0.52;
+}
+
+.album-card-info {
+  text-align: center;
+}
+.album-car-name {
+  font-size: 0.8rem;
+  font-weight: 900;
+  color: var(--wood-dark);
+}
+.album-car-meta {
   font-size: 0.62rem;
   font-weight: 700;
-  opacity: 0.88;
+  color: var(--ink-muted);
 }
-.city-step-arrow {
-  color: #fde68a;
-  font-weight: 900;
-  font-size: 0.85rem;
+.album-card-status {
+  margin-top: auto;
+  display: flex;
+  justify-content: center;
+}
+
+/* صفحه افتخارات و تروفی‌ها (بزرگ‌تر و هم‌ارتفاع) */
+.trophies-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.trophy-card {
+  background: linear-gradient(180deg, #fffdf8 0%, #f3e6cc 100%);
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--ink);
+  padding: 13px 14px;
+  min-height: 118px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.trophy-card.ready {
+  background: linear-gradient(180deg, #fefce8 0%, #fef3c7 100%);
+  border-color: #d97706;
+  box-shadow: 0 4px 0 #92400e;
+}
+.trophy-card.claimed {
+  background: linear-gradient(180deg, #f0fdf4 0%, #dcfce7 100%);
+  border-color: var(--green);
+}
+
+.trophy-medal {
+  position: relative;
+  width: 60px;
+  height: 60px;
   flex-shrink: 0;
+  border-radius: 15px;
+  border: 2.5px solid var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 0 rgba(43, 33, 26, 0.5);
+}
+.trophy-medal.tier-bronze {
+  background: linear-gradient(180deg, #fed7aa 0%, #c2410c 100%);
+}
+.trophy-medal.tier-silver {
+  background: linear-gradient(180deg, #f1f5f9 0%, #94a3b8 100%);
+}
+.trophy-medal.tier-gold {
+  background: linear-gradient(180deg, #fef08a 0%, #eab308 100%);
+}
+.trophy-medal-badge {
+  position: absolute;
+  bottom: -6px;
+  left: -6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #fffdf8;
+  border: 2px solid var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 rgba(43, 33, 26, 0.45);
+}
+.trophy-medal-badge .game-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.trophy-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.trophy-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.trophy-title {
+  font-size: 0.92rem;
+  font-weight: 900;
+  color: var(--wood-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trophy-desc {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+.trophy-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+}
+.trophy-progress-track {
+  flex: 1;
+  height: 9px;
+  background: #e7dac1;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.trophy-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #14b8a6 0%, #16a34a 100%);
+  transition: width 0.25s ease;
+}
+.trophy-progress-text {
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.trophy-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.trophy-reward-pill {
+  font-size: 0.72rem;
+  font-weight: 900;
+  color: var(--green);
+  background: var(--green-bg);
+  border: 1.5px solid var(--green);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+
+/* فروشگاه و پرداخت درون‌برنامه‌ای (کافه‌بازار و مایکت) */
+.store-gateway-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(18, 11, 7, 0.58);
+  border: 2px solid rgba(253, 246, 231, 0.22);
+  border-radius: 12px;
+  padding: 3px 6px;
+}
+.store-gateway-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #e7d8c3;
+  padding: 0 3px;
+}
+.store-gateway-btn {
+  font-family: inherit;
+  font-size: 0.71rem;
+  font-weight: 900;
+  padding: 4px 10px;
+  border-radius: 9px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: #e7d8c3;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.store-gateway-btn.active {
+  background: linear-gradient(180deg, #fef3c7 0%, #f59e0b 100%);
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.store-scene-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  flex: 1;
+}
+
+.store-card {
+  background: linear-gradient(180deg, #fffdf8 0%, #f3e6cc 100%);
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--ink);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.store-starter-card {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 52%, #fde68a 100%);
+  border-color: #b45309;
+  box-shadow: 0 4px 0 #78350f;
+}
+.store-starter-card.owned {
+  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  border-color: var(--green);
+  box-shadow: 0 4px 0 #14532d;
+}
+.store-starter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.store-starter-badge {
+  background: #b91c1c;
+  color: #ffffff;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.67rem;
+  font-weight: 900;
+}
+.store-bridge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  font-size: 0.66rem;
+  font-weight: 900;
+  background: #ffffff;
+  color: var(--ink);
+}
+.store-starter-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.store-starter-icon-box {
+  width: 62px;
+  height: 62px;
+  flex-shrink: 0;
+  border-radius: 15px;
+  border: 2.5px solid var(--ink);
+  background: linear-gradient(180deg, #fef08a 0%, #f59e0b 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 0 rgba(43, 33, 26, 0.45);
+}
+.store-starter-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.store-starter-title {
+  font-size: 1rem;
+  font-weight: 900;
+  color: var(--wood-dark);
+}
+.store-starter-sub {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.store-starter-perks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+.store-perk-chip {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--wood-dark);
+}
+.store-starter-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.store-old-price {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--red);
+  text-decoration: line-through;
+}
+
+.store-packs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.store-pack-card {
+  align-items: center;
+  text-align: center;
+  position: relative;
+  padding-top: 14px;
+}
+.store-pack-badge {
+  background: var(--teal-soft);
+  color: var(--teal-dark);
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.63rem;
+  font-weight: 900;
+}
+.store-pack-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  border: 2px solid var(--ink);
+  background: linear-gradient(180deg, #dcfce7 0%, #86efac 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+}
+.store-pack-title {
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: var(--wood-dark);
+}
+.store-pack-reward {
+  font-size: 1.04rem;
+  font-weight: 900;
+  color: var(--green);
+}
+.store-pack-sub {
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  line-height: 1.45;
+  flex: 1;
+}
+.store-buy-btn {
+  width: 100%;
+  margin-top: auto;
+}
+
+/* مودال تایید پرداخت درون‌برنامه‌ای */
+.store-checkout-modal {
+  max-width: 430px;
+  gap: 10px;
+}
+.checkout-store-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  background: #ecfdf5;
+}
+.checkout-store-banner.store-myket {
+  background: #eff6ff;
+}
+.checkout-store-title {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: var(--wood-dark);
+}
+.checkout-store-sub {
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.checkout-store-sub code {
+  font-family: monospace;
+  background: rgba(0, 0, 0, 0.08);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.checkout-product-box {
+  background: var(--paper-dark);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.checkout-product-title {
+  font-size: 0.92rem;
+  font-weight: 900;
+  color: var(--wood-dark);
+}
+.checkout-product-sub {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+.checkout-perks {
+  margin: 7px 0 0;
+  padding-right: 18px;
+  font-size: 0.73rem;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.65;
+}
+.checkout-env-note {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  line-height: 1.55;
+  background: rgba(253, 246, 231, 0.7);
+  border: 1.5px dashed #b79f80;
+  border-radius: 9px;
+  padding: 6px 8px;
+}
+.checkout-actions {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 8px;
 }
 
 .upgrade-item {
@@ -2105,35 +2996,36 @@ input[type="range"].gradient-slider::-moz-range-thumb {
     gap: 4px;
   }
   .shop-sign-pill {
-    font-size: 0.67rem;
-    padding: 2px 7px;
-    max-width: 175px;
+    font-size: 0.64rem;
+    padding: 2px 6px;
+    max-width: 146px;
     border-radius: 9px;
   }
   .hud-city-tag {
-    font-size: 0.56rem;
+    font-size: 0.54rem;
     padding: 1px 4px;
   }
   .cash-pill {
-    font-size: 0.71rem;
+    font-size: 0.69rem;
     padding: 2px 7px;
     border-radius: 9px;
   }
   .hud-badge {
-    font-size: 0.63rem;
-    padding: 2px 6px;
+    font-size: 0.61rem;
+    padding: 2px 5px;
     border-radius: 9px;
   }
   .hud-nav-btn {
-    font-size: 0.63rem;
-    padding: 3px 6px;
+    font-size: 0.61rem;
+    padding: 3px 5px;
     border-radius: 9px;
     gap: 3px;
   }
   .hud-nav-btn.icon-only {
     padding: 3px 5px;
   }
-  .hud-count-dot {
+  .hud-count-dot,
+  .hud-alert-dot {
     top: -8px;
     left: -6px;
     font-size: 0.53rem;
@@ -2142,7 +3034,7 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   }
 
   .desk-scene {
-    --console-w: clamp(188px, 24.5vw, 222px);
+    --console-w: clamp(214px, 26.5vw, 248px);
     --console-left: max(7px, env(safe-area-inset-left));
     --console-reserve: calc(var(--console-w) + var(--console-left) + 8px);
   }
@@ -2197,10 +3089,6 @@ input[type="range"].gradient-slider::-moz-range-thumb {
     width: 96%;
     max-width: 420px;
     max-height: clamp(142px, 49dvh, 212px);
-  }
-  .car-floor-shadow {
-    height: 20px;
-    max-width: 350px;
   }
   .floor-bottom-bar {
     padding: 3px 6px;
@@ -2260,20 +3148,93 @@ input[type="range"].gradient-slider::-moz-range-thumb {
     gap: 7px;
   }
   .scene-header h2 {
-    font-size: 0.84rem;
+    font-size: 0.82rem;
   }
-  .city-roadmap-bar {
-    padding: 5px 7px;
+  .shop-subtab {
+    font-size: 0.64rem;
+    padding: 3px 8px;
   }
-  .city-step {
-    min-width: 96px;
-    padding: 4px 6px;
+  .cash-plus-btn {
+    width: 18px;
+    height: 18px;
   }
-  .city-step-name {
+  .cash-plus-btn .game-icon {
+    width: 10px;
+    height: 10px;
+  }
+  .cities-visual-grid {
+    gap: 9px;
+  }
+  .city-landmark-card {
+    flex: 0 0 clamp(238px, 44%, 295px);
+  }
+  .city-card-banner {
+    height: clamp(54px, 16dvh, 74px);
+  }
+  .city-card-name {
+    font-size: 0.86rem;
+  }
+  .city-card-region {
+    font-size: 0.54rem;
+  }
+  .city-card-content {
+    padding: 5px 6px;
+    gap: 4px;
+  }
+  .city-landmarks-line {
+    font-size: 0.54rem;
+    padding: 2px 5px;
+  }
+  .city-card-summary {
+    font-size: 0.56rem;
+    line-height: 1.4;
+    -webkit-line-clamp: 2;
+  }
+  .city-hood-chip {
+    font-size: 0.52rem;
+    padding: 1px 5px;
+  }
+  .city-rent-note,
+  .upgrade-lock-note {
+    font-size: 0.53rem;
+  }
+  .album-photo-frame {
+    height: 54px;
+  }
+  .album-car-name {
     font-size: 0.7rem;
   }
-  .city-step-sub {
-    font-size: 0.56rem;
+  .trophies-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .trophy-card {
+    padding: 9px 10px;
+    min-height: 98px;
+    gap: 9px;
+  }
+  .trophy-medal {
+    width: 48px;
+    height: 48px;
+  }
+  .trophy-title {
+    font-size: 0.8rem;
+  }
+  .trophy-desc {
+    font-size: 0.66rem;
+  }
+  .store-starter-card {
+    padding: 9px 11px;
+  }
+  .store-starter-icon-box {
+    width: 46px;
+    height: 46px;
+  }
+  .store-starter-title {
+    font-size: 0.86rem;
+  }
+  .store-packs-grid {
+    gap: 8px;
   }
   .upgrade-card-visual .upgrade-thumb.photo {
     width: 64px;
@@ -2343,13 +3304,13 @@ input[type="range"].gradient-slider::-moz-range-thumb {
 }
 
 /* گوشی‌های خیلی کوچک افقی (مثل iPhone SE 667x375 و گوشی‌های 360px ارتفاع) */
-@media (max-width: 750px), (max-height: 390px) {
+@media (max-width: 780px), (max-height: 390px) {
   .game-hud {
     height: 40px;
   }
   .shop-sign-pill {
-    max-width: 118px;
-    font-size: 0.62rem;
+    max-width: 112px;
+    font-size: 0.61rem;
     padding: 2px 5px;
   }
   .hud-city-tag {
@@ -2364,18 +3325,18 @@ input[type="range"].gradient-slider::-moz-range-thumb {
     display: none;
   }
   .hud-close-label {
-    font-size: 0.59rem;
+    font-size: 0.58rem;
   }
   .hud-nav-btn {
     padding: 3px 5px;
   }
   .cash-pill {
-    font-size: 0.66rem;
+    font-size: 0.65rem;
     padding: 2px 6px;
   }
 
   .desk-scene {
-    --console-w: 178px;
+    --console-w: 202px;
     --console-left: max(6px, env(safe-area-inset-left));
     --console-reserve: calc(var(--console-w) + var(--console-left) + 6px);
   }
@@ -2387,8 +3348,11 @@ input[type="range"].gradient-slider::-moz-range-thumb {
     font-size: 0.58rem;
     padding: 3px 6px;
   }
+  .trait-hint {
+    display: none;
+  }
   .char-sprite {
-    height: clamp(82px, 28dvh, 114px);
+    height: clamp(80px, 27dvh, 110px);
   }
   .car-sprite {
     max-height: clamp(122px, 44dvh, 166px);
@@ -2408,6 +3372,61 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   }
   .shop-columns {
     grid-template-columns: 1fr;
+  }
+  .cities-visual-grid {
+    gap: 8px;
+  }
+  .city-landmark-card {
+    flex: 0 0 clamp(222px, 46%, 270px);
+  }
+  .city-card-banner {
+    height: 68px;
+  }
+  .city-card-top-badges {
+    top: 4px;
+    right: 5px;
+    left: 5px;
+  }
+  .city-status-ribbon,
+  .city-bonus-pill {
+    font-size: 0.52rem;
+    padding: 1px 5px;
+  }
+  .city-card-title-overlay {
+    bottom: 4px;
+    right: 6px;
+    left: 6px;
+  }
+  .city-card-name {
+    font-size: 0.8rem;
+  }
+  .city-landmarks-line {
+    font-size: 0.53rem;
+    padding: 2px 5px;
+  }
+  .store-gateway-label {
+    display: none;
+  }
+  .store-starter-main {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .store-starter-cta {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .store-packs-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .album-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .album-photo-frame {
+    height: 48px;
   }
   .garage-grid {
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

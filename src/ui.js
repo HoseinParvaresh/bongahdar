@@ -1,8 +1,10 @@
 import {
   ASSETS,
+  CAR_MODELS,
   CITIES,
   GARAGE_LEVELS,
   STAFF_UPGRADES,
+  ACHIEVEMENTS,
   LOAN_AMOUNT,
   LOAN_REPAY,
   TUTORIAL_STEPS
@@ -11,7 +13,11 @@ import {
   escapeHtml,
   sanitizeShopName,
   getSliderRiskMode,
-  canRelocateToNextCity
+  canRelocateToNextCity,
+  calculateGarageEstProfit,
+  evaluateAchievement,
+  getClaimableAchievements,
+  getAlbumEntryKey
 } from './logic.js';
 import { AudioFX } from './audio.js';
 import { icon } from './icons.js';
@@ -30,6 +36,7 @@ import {
   getFullShopTitle,
   getGarageCapacity,
   getDailyRent,
+  getEffectiveLoanRepay,
   getEngineTestCost,
   getCalmTeaCost,
   getInspectCost,
@@ -40,6 +47,13 @@ import {
   getCustomerMood,
   recalcCarValues
 } from './state.js';
+import {
+  IAP_STORES,
+  STORE_PRODUCTS,
+  getStoreInfo,
+  getStoreProduct,
+  detectNativeBillingBridge
+} from './billing.js';
 import {
   testEngine,
   inspectCurrentCar,
@@ -56,6 +70,8 @@ import {
   relocateToNextCity,
   upgradeGarage,
   hireStaff,
+  claimAchievement,
+  purchaseStoreProduct,
   openEndOfDay,
   payLoan,
   takeEmergencyLoan,
@@ -64,6 +80,9 @@ import {
   grantTestCash,
   grantTestReputation
 } from './bargain.js';
+
+let activeShopTab = 'upgrades';
+let activeCollectionTab = 'trophies';
 
 function attachImgFallback(imgEl, expectedPath) {
   if (!imgEl) return;
@@ -75,13 +94,24 @@ function attachImgFallback(imgEl, expectedPath) {
   };
 }
 
-export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onRequestCloseShop, onOpenSettings }) {
+function countUnlockedAlbumModels() {
+  const album = state.album && typeof state.album === 'object' ? state.album : {};
+  return CAR_MODELS.filter((m) => {
+    const entry = album[getAlbumEntryKey(m)];
+    return entry && (entry.bought > 0 || entry.sold > 0);
+  }).length;
+}
+
+export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onOpenSettings }) {
   const hud = document.getElementById('gameHud');
   const shownIdx = Math.min(state.customerIndex + 1, state.customersPerDay);
   const cap = getGarageCapacity(state);
   const city = getCityConfig(state);
   const hood = getNeighborhoodConfig(state);
   const safeShopTitle = escapeHtml(getFullShopTitle(state));
+  const claimableCount = getClaimableAchievements(ACHIEVEMENTS, state).length;
+  const albumCount = countUnlockedAlbumModels();
+  const starterPending = !state.billing?.starterPackPurchased;
 
   hud.innerHTML = `
     <div class="hud-group hud-left-group">
@@ -102,6 +132,9 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onRequestClo
       <div class="cash-pill" id="cashBox">
         ${icon('cash', 'lg')}
         <span id="hudCash">${faMillion(state.cash)}</span>
+        <button type="button" class="cash-plus-btn" id="btnCashAddStore" title="خرید پول و استارترپک" aria-label="فروشگاه و خرید سرمایه">
+          ${icon('plus')}
+        </button>
       </div>
       <div class="hud-badge hud-rep-badge" title="اعتبار بنگاه">
         ${icon('star')}
@@ -123,12 +156,20 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onRequestClo
         ${icon('shop')}
         <span class="hud-btn-label">ارتقا</span>
       </button>
+      <button class="hud-nav-btn ${activeScene === 'collection' ? 'active' : ''}" data-scene="collection" title="افتخارات و آلبوم ماشین‌ها">
+        ${claimableCount > 0
+          ? `<span class="hud-alert-dot">${faNum(claimableCount)}</span>`
+          : `<span class="hud-count-dot album-dot">${faNum(albumCount)}/${faNum(CAR_MODELS.length)}</span>`}
+        ${icon('trophy')}
+        <span class="hud-btn-label">افتخارات</span>
+      </button>
+      <button class="hud-nav-btn hud-store-btn ${activeScene === 'store' ? 'active' : ''}" data-scene="store" title="فروشگاه و استارترپک">
+        ${starterPending ? '<span class="hud-count-dot store-offer-dot">ویژه</span>' : ''}
+        ${icon('store')}
+        <span class="hud-btn-label">فروشگاه</span>
+      </button>
       <button class="hud-nav-btn icon-only" id="btnHudNews" title="روزنامه امروز" aria-label="روزنامه امروز">
         ${icon('news')}
-      </button>
-      <button class="hud-nav-btn hud-close-shop-btn" id="btnHudCloseShop" title="بستن مغازه و حساب‌وکتاب پایان روز">
-        ${icon('shutter')}
-        <span class="hud-close-label">بستن مغازه</span>
       </button>
       <button class="hud-nav-btn icon-only" id="btnHudSettings" title="تنظیمات" aria-label="تنظیمات">
         ${icon('settings')}
@@ -139,47 +180,14 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onRequestClo
   hud.querySelectorAll('[data-scene]').forEach((btn) => {
     btn.onclick = () => onSwitchScene(btn.getAttribute('data-scene'));
   });
+  const addStoreBtn = document.getElementById('btnCashAddStore');
+  if (addStoreBtn) {
+    addStoreBtn.onclick = () => onSwitchScene('store');
+  }
   document.getElementById('btnHudNews').onclick = onOpenNews;
-  document.getElementById('btnHudCloseShop').onclick = () => {
-    AudioFX.playSFX('click');
-    if (onRequestCloseShop) onRequestCloseShop();
-    else openEndOfDay();
-  };
   document.getElementById('btnHudSettings').onclick = () => {
     AudioFX.playSFX('click');
     if (onOpenSettings) onOpenSettings();
-  };
-}
-
-export function renderConfirmCloseShopModal(onConfirm) {
-  const modal = document.getElementById('modalConfirmCloseShop');
-  const body = document.getElementById('modalConfirmCloseShopBody');
-  const remaining = Math.max(0, state.customersPerDay - state.customerIndex);
-
-  body.innerHTML = `
-    <h3 class="modal-title">${icon('shutter', 'lg')} بستن مغازه</h3>
-    <p style="margin:4px 0; font-size:0.83rem; font-weight:800; line-height:1.7; color:var(--ink);">
-      مطمئنی می‌خواهی کرکره مغازه را همین الان پایین بکشی و بروی سراغ دفتر دخل و خرج روز ${faNum(state.day)}؟
-    </p>
-    ${remaining > 0 ? `
-      <div class="close-shop-warn">
-        هنوز <strong>${faNum(remaining)} مشتری</strong> دیگر تا پایان امروز باقی مانده است!
-      </div>
-    ` : ''}
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
-      <button class="gbtn gbtn-red" id="btnConfirmCloseShopYes">بله، مغازه رو ببند</button>
-      <button class="gbtn gbtn-wood" id="btnConfirmCloseShopNo">ادامه کار</button>
-    </div>
-  `;
-
-  modal.classList.add('open');
-  document.getElementById('btnConfirmCloseShopYes').onclick = () => {
-    modal.classList.remove('open');
-    if (onConfirm) onConfirm();
-  };
-  document.getElementById('btnConfirmCloseShopNo').onclick = () => {
-    AudioFX.playSFX('click');
-    modal.classList.remove('open');
   };
 }
 
@@ -216,18 +224,19 @@ export function renderDesk(shockAnimate = false) {
   const mood = getCustomerMood(cust);
   const barColor = pct >= 60 ? '#22c55e' : (pct >= 30 ? '#f59e0b' : '#ef4444');
   const carPath = ASSETS.car(car.modelId);
-  const charPath = ASSETS.character(cust.spriteId || cust.archetypeId, mood);
+  const charPath = ASSETS.character(cust.spriteId || cust.archetypeId, mood, cust.spriteFlag || null);
   const shortYear = formatCarYear(car.year);
 
   let floorBarHtml = '';
   if (isSeller) {
-    const engineCost = getEngineTestCost();
+    const engineCost = getEngineTestCost(state);
+    const engineCostLabel = engineCost === 0 ? 'رایگان' : faCompactPrice(engineCost);
     const inspectCost = getInspectCost(state);
     const hasMechDefect = car.defects.some((d) => d.engineClue);
     const canConfront = car.inspected && cust.lied && !cust.confronted && !cust.leftAngry;
 
     const engineBadge = !car.engineTested
-      ? `<button class="gbtn gbtn-sm gbtn-wood" id="btnTestEngine" ${state.cash < engineCost || cust.leftAngry ? 'disabled' : ''}>${icon('key')} تست استارت (${faCompactPrice(engineCost)})</button>`
+      ? `<button class="gbtn gbtn-sm gbtn-wood" id="btnTestEngine" ${(engineCost > 0 && state.cash < engineCost) || cust.leftAngry ? 'disabled' : ''}>${icon('key')} تست استارت (${engineCostLabel})</button>`
       : `<span class="status-badge ${hasMechDefect ? 'warn' : 'ok'}">${icon('key')} ${hasMechDefect ? 'صدای موتور خراب!' : 'موتور نرم روشن شد'}</span>`;
 
     if (!car.inspected) {
@@ -308,8 +317,14 @@ export function renderDesk(shockAnimate = false) {
             <div class="char-nameplate">
               <div class="nameplate-top">
                 <span>${escapeHtml(cust.name)}</span>
-                <span class="arch-pill ${cust.archetypeId === 'vip' ? 'vip' : ''}">${escapeHtml(cust.archetypeTitle)}</span>
+                <span class="arch-pill ${cust.archetypeId === 'vip' || cust.archetypeId === 'ladyvip' ? 'vip' : ''}">${escapeHtml(cust.archetypeTitle)}</span>
               </div>
+              ${cust.trait ? `
+                <div class="trait-row" title="${escapeHtml(cust.trait.hint)}">
+                  <span class="trait-chip ${cust.trait.tone || 'info'}">${escapeHtml(cust.trait.label)}</span>
+                  <span class="trait-hint">${escapeHtml(cust.trait.hint)}</span>
+                </div>
+              ` : ''}
               <div class="patience-row">
                 <span>اعصاب</span>
                 <div class="patience-track" id="patienceTrack">
@@ -322,7 +337,6 @@ export function renderDesk(shockAnimate = false) {
 
           <div class="car-zone">
             <div class="car-sprite-wrap ${car.washed ? 'washed' : ''}">
-              <div class="car-floor-shadow"></div>
               <img id="deskCarImg" class="car-sprite" src="${carPath}" alt="${car.modelName}" />
             </div>
           </div>
@@ -342,7 +356,7 @@ export function renderDesk(shockAnimate = false) {
               </div>
               ${!cust.calmedWithTea ? `
                 <button class="gbtn gbtn-gold gbtn-sm" id="btnCalmTea" ${state.cash < teaCost ? 'disabled' : ''}>
-                  ${icon('tea')} آرام کردن با چایی (${faCompactPrice(teaCost)})
+                  ${icon('tea')} آرام کردن با چایی (${faMillion(teaCost)})
                 </button>
               ` : ''}
               <button class="gbtn gbtn-teal gbtn-sm" id="btnNextAfterAngry">مشتری بعدی</button>
@@ -372,8 +386,8 @@ export function renderDesk(shockAnimate = false) {
                 value="${cust.playerOffer}"
               />
               <div class="slider-bounds">
-                <span>${faCompactPrice(cust.sliderMin)} ${isSeller ? '(ریسک)' : '(مطمئن)'}</span>
-                <span>${faCompactPrice(cust.sliderMax)} ${isSeller ? '(مطمئن)' : '(ریسک)'}</span>
+                <span class="bound-tag ${isSeller ? 'risky' : 'safe'}">${isSeller ? 'ریسک' : 'مطمئن'}</span>
+                <span class="bound-tag ${isSeller ? 'safe' : 'risky'}">${isSeller ? 'مطمئن' : 'ریسک'}</span>
               </div>
             </div>
 
@@ -485,17 +499,25 @@ export function renderGarage(onGoDesk) {
           </span>
         `).join('');
 
-    const repairBtns = repairables.map((d) => {
-      const c = getRepairCost(d.repairCost, state);
-      return `
-        <button class="gbtn gbtn-sm gbtn-wood" data-repair="${car.uid}|${d.id}" ${state.cash < c ? 'disabled' : ''}>
-          ${icon('repair')} رفع ${d.label.split(' ')[0]} (${faCompactPrice(c)})
-        </button>
-      `;
-    }).join('');
+    const repairBtns = repairables.length > 0
+      ? repairables.map((d) => {
+          const c = getRepairCost(d.repairCost, state);
+          return `
+            <button class="gbtn gbtn-sm gbtn-wood" data-repair="${car.uid}|${d.id}" ${state.cash < c ? 'disabled' : ''}>
+              ${icon('repair')} تعمیر ${d.label.split(' ')[0]} (${faMillion(c)})
+            </button>
+          `;
+        }).join('')
+      : `<button class="gbtn gbtn-sm gbtn-wood" disabled>${icon('repair')} ${car.defects.length > 0 ? 'تعمیر (غیرقابل‌رفع)' : 'تعمیر (سالم است)'}</button>`;
+
+    const estProfit = calculateGarageEstProfit(car);
+    const estCls = estProfit > 0 ? 'pos' : (estProfit < 0 ? 'neg' : 'zero');
+    const estText = estProfit > 0
+      ? `سود تخمینی: +${faMillion(estProfit)}`
+      : (estProfit < 0 ? `زیان تخمینی: -${faMillion(Math.abs(estProfit))}` : 'سر به سر');
 
     return `
-      <div class="game-card">
+      <div class="game-card garage-card">
         <div class="garage-top">
           <div class="garage-thumb">
             <img src="${ASSETS.car(car.modelId)}" alt="${car.modelName}" />
@@ -512,21 +534,24 @@ export function renderGarage(onGoDesk) {
           </div>
         </div>
 
-        <div class="garage-money-row">
-          <span>تمام‌شده: <strong>${faMillion(totalCost)}</strong></span>
-          <span>ارزش روز: <strong style="color:var(--teal-dark)">${faMillion(car.realValue)}</strong></span>
-        </div>
+        <div class="garage-card-bottom">
+          <div class="garage-money-row">
+            <span>تمام‌شده: <strong>${faMillion(totalCost)}</strong></span>
+            <span>ارزش روز: <strong style="color:var(--teal-dark)">${faMillion(car.realValue)}</strong></span>
+            <span class="garage-est-pill ${estCls}">${estText}</span>
+          </div>
 
-        <div class="upgrade-row">
-          <button class="gbtn gbtn-sm gbtn-gold" data-wash="${car.uid}" ${car.washed || state.cash < washCost ? 'disabled' : ''}>
-            ${icon('wash')} ${car.washed ? 'کارواش شده' : `کارواش و پولیش (${faCompactPrice(washCost)})`}
-          </button>
-          ${repairables.length > 1 ? `
-            <button class="gbtn gbtn-sm gbtn-teal" data-repair-all="${car.uid}" ${state.cash < totalRepairCost ? 'disabled' : ''}>
-              ${icon('repair')} تعمیر کامل (${faCompactPrice(totalRepairCost)})
+          <div class="upgrade-row">
+            <button class="gbtn gbtn-sm gbtn-gold" data-wash="${car.uid}" ${car.washed || state.cash < washCost ? 'disabled' : ''}>
+              ${icon('wash')} ${car.washed ? 'کارواش شده' : `کارواش و پولیش (${faMillion(washCost)})`}
             </button>
-          ` : ''}
-          ${repairBtns}
+            ${repairables.length > 1 ? `
+              <button class="gbtn gbtn-sm gbtn-teal" data-repair-all="${car.uid}" ${state.cash < totalRepairCost ? 'disabled' : ''}>
+                ${icon('repair')} تعمیر کامل (${faMillion(totalRepairCost)})
+              </button>
+            ` : ''}
+            ${repairBtns}
+          </div>
         </div>
       </div>
     `;
@@ -561,43 +586,7 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
   const cityMove = canRelocateToNextCity(CITIES, state);
   const currentCityIdx = CITIES.findIndex((c) => c.id === city.id);
 
-  const roadmapHtml = CITIES.map((c, idx) => {
-    const isCurrent = c.id === city.id;
-    const isPassed = idx < currentCityIdx;
-    const cls = isCurrent ? 'active' : (isPassed ? 'passed' : (c.comingSoon ? 'soon' : 'locked'));
-    const sub = isCurrent
-      ? `محله ${currentHood.name} (${faNum(state.shopLevel)}/۳)`
-      : (isPassed ? 'تکمیل شد' : (c.comingSoon ? 'آپدیت بعدی' : 'شهر بعدی'));
-    return `
-      <div class="city-step ${cls}">
-        <span class="city-step-name">${escapeHtml(c.name)}</span>
-        <span class="city-step-sub">${escapeHtml(sub)}</span>
-      </div>
-    `;
-  }).join('<span class="city-step-arrow">←</span>');
-
   const hoodPreview = nextHood ? nextHood.previewImage : currentHood.previewImage;
-  const nextCity = cityMove.nextCity;
-
-  const cityRelocationCardHtml = nextCity ? `
-    <div class="upgrade-item upgrade-card-visual city-transfer-card ${cityMove.ready ? 'ready' : ''}">
-      <div class="upgrade-thumb photo">
-        <img src="${nextCity.previewImage}" alt="${escapeHtml(nextCity.name)}" />
-      </div>
-      <div class="upgrade-body">
-        <span class="upgrade-title">انتقال به شهر ${escapeHtml(nextCity.name)} (${escapeHtml(nextCity.regionTag)})</span>
-        <span class="upgrade-desc">${escapeHtml(nextCity.summary)}</span>
-        ${!cityMove.ready && cityMove.reason ? `<span class="upgrade-lock-note">${escapeHtml(cityMove.reason)}</span>` : ''}
-      </div>
-      <div class="upgrade-cta">
-        ${cityMove.comingSoon
-          ? '<span class="status-badge unk">به‌زودی</span>'
-          : `<button class="gbtn gbtn-sm gbtn-teal" id="btnRelocateCity" ${cityMove.ready ? '' : 'disabled'}>
-               سفر (${faCompactPrice(nextCity.relocationCost)})
-             </button>`}
-      </div>
-    </div>
-  ` : '';
 
   const staffHtml = STAFF_UPGRADES.map((u) => {
     const owned = !!state.staff[u.id];
@@ -619,115 +608,228 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
     `;
   }).join('');
 
-  container.innerHTML = `
-    <div class="full-panel-scene">
-      <div class="scene-header">
-        <h2>${icon('shop', 'lg')} مدیریت ${escapeHtml(getFullShopTitle(state))} • ${escapeHtml(city.name)}</h2>
-        <button class="gbtn gbtn-sm gbtn-gold" id="btnBackDeskShop">بازگشت به میز</button>
+  const cityCardsHtml = CITIES.map((c, idx) => {
+    const isCurrent = c.id === city.id;
+    const isPassed = idx < currentCityIdx;
+    const isNextActive = idx === currentCityIdx + 1 && !c.comingSoon;
+    const isReadyToMove = isNextActive && cityMove.ready;
+
+    let statusLabel = 'قفل';
+    let statusClass = 'locked';
+    if (isCurrent) {
+      statusLabel = 'شهر فعلی شما';
+      statusClass = 'current';
+    } else if (isPassed) {
+      statusLabel = 'تکمیل شده';
+      statusClass = 'passed';
+    } else if (c.comingSoon) {
+      statusLabel = 'آپدیت بعدی';
+      statusClass = 'soon';
+    } else if (isReadyToMove) {
+      statusLabel = 'آماده سفر!';
+      statusClass = 'ready';
+    } else if (isNextActive) {
+      statusLabel = 'مقصد بعدی';
+      statusClass = 'next';
+    }
+
+    const bonusText = c.marketPriceMult > 1
+      ? `+${faNum(Math.round((c.marketPriceMult - 1) * 100))}٪ رونق بازار`
+      : 'بازار پایه';
+
+    const hoodsHtml = c.neighborhoods.map((h) => {
+      let hCls = 'locked';
+      if (isPassed || (isCurrent && h.level < state.shopLevel)) hCls = 'done';
+      else if (isCurrent && h.level === state.shopLevel) hCls = 'active';
+      return `<span class="city-hood-chip ${hCls}">${faNum(h.level)}. ${escapeHtml(h.name)}</span>`;
+    }).join('');
+
+    let footerCta = '';
+    if (isCurrent) {
+      footerCta = `<span class="status-badge ok city-cta-badge">شعبه فعال (${escapeHtml(currentHood.name)})</span>`;
+    } else if (isPassed) {
+      footerCta = '<span class="status-badge ok city-cta-badge">تکمیل شده</span>';
+    } else if (c.comingSoon) {
+      footerCta = '<span class="status-badge unk city-cta-badge">در آپدیت بعدی</span>';
+    } else if (isNextActive) {
+      footerCta = `
+        <button class="gbtn gbtn-sm ${isReadyToMove ? 'gbtn-gold' : 'gbtn-teal'} city-cta-btn" data-relocate-city="${c.id}" ${isReadyToMove ? '' : 'disabled'}>
+          ${icon('city')} سفر (${faCompactPrice(c.relocationCost)})
+        </button>
+      `;
+    } else {
+      footerCta = '<span class="status-badge unk city-cta-badge">قفل تا شهر قبل</span>';
+    }
+
+    const bannerStyle = `background-image: ${c.themeGradient || 'linear-gradient(135deg,#2a1c14,#0f766e)'};`;
+    const cardImg = c.cardImage || c.previewImage;
+
+    return `
+      <div class="city-landmark-card ${statusClass}">
+        <div class="city-card-banner" style="${bannerStyle}">
+          <img class="city-card-photo" src="${cardImg}" alt="المان‌های شهر ${escapeHtml(c.name)}" />
+          <div class="city-card-scrim"></div>
+          <div class="city-card-top-badges">
+            <span class="city-status-ribbon ${statusClass}">${statusLabel}</span>
+            <span class="city-bonus-pill">${bonusText}</span>
+          </div>
+          <div class="city-card-title-overlay">
+            <div class="city-card-name">${escapeHtml(c.name)}</div>
+            <div class="city-card-region">${escapeHtml(c.regionTag)}</div>
+          </div>
+        </div>
+        <div class="city-card-content">
+          <div class="city-landmarks-line" title="${escapeHtml(c.landmarks || c.regionTag)}">${icon('city')} <span>${escapeHtml(c.landmarks || c.regionTag)}</span></div>
+          <div class="city-card-summary">${escapeHtml(c.summary)}</div>
+          <div class="city-hoods-list">${hoodsHtml}</div>
+          <div class="city-card-footer">
+            ${isNextActive && !isReadyToMove && cityMove.reason
+              ? `<span class="upgrade-lock-note">${escapeHtml(cityMove.reason)}</span>`
+              : `<span class="city-rent-note">اجاره پایه: ${c.rentBonus > 0 ? `+${faMillion(c.rentBonus)}` : 'پایه'}</span>`}
+            ${footerCta}
+          </div>
+        </div>
       </div>
+    `;
+  }).join('');
 
-      <div class="city-roadmap-bar">
-        ${roadmapHtml}
-      </div>
+  const upgradesContentHtml = `
+    <div class="shop-columns">
+      <div class="game-card">
+        <div style="font-size:0.86rem; font-weight:900; color:var(--wood-dark);">ارتقای محله، پارکینگ و پرسنل</div>
 
-      <div class="shop-columns">
-        <div class="game-card">
-          <div style="font-size:0.86rem; font-weight:900; color:var(--wood-dark);">ارتقای محله، سفر به شهر جدید و پرسنل</div>
-
-          <div class="upgrade-item upgrade-card-visual ${!nextHood ? 'owned' : ''}">
-            <div class="upgrade-thumb photo">
-              <img src="${hoodPreview}" alt="محله ${escapeHtml(nextHood ? nextHood.name : currentHood.name)}" />
-            </div>
-            <div class="upgrade-body">
-              <span class="upgrade-title">
-                ${nextHood
-                  ? `ارتقا به محله «${escapeHtml(nextHood.name)}» (سطح ${faNum(nextHood.level)} ${escapeHtml(city.name)})`
-                  : `محله «${escapeHtml(currentHood.name)}» — بالاترین سطح ${escapeHtml(city.name)}`}
-              </span>
-              <span class="upgrade-desc">${nextHood ? escapeHtml(nextHood.desc) : 'به بهترین محله این شهر رسیدی! حالا می‌تونی بری شهر بعدی.'}</span>
-            </div>
-            <div class="upgrade-cta">
+        <div class="upgrade-item upgrade-card-visual ${!nextHood ? 'owned' : ''}">
+          <div class="upgrade-thumb photo">
+            <img src="${hoodPreview}" alt="محله ${escapeHtml(nextHood ? nextHood.name : currentHood.name)}" />
+          </div>
+          <div class="upgrade-body">
+            <span class="upgrade-title">
               ${nextHood
-                ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeShop" ${state.cash < nextHood.cost ? 'disabled' : ''}>${faCompactPrice(nextHood.cost)}</button>`
-                : '<span class="status-badge ok">تکمیل</span>'}
-            </div>
+                ? `ارتقا به محله «${escapeHtml(nextHood.name)}» (سطح ${faNum(nextHood.level)} ${escapeHtml(city.name)})`
+                : `محله «${escapeHtml(currentHood.name)}» — بالاترین سطح ${escapeHtml(city.name)}`}
+            </span>
+            <span class="upgrade-desc">${nextHood ? escapeHtml(nextHood.desc) : 'به بهترین محله این شهر رسیدی! از تب شهرها به شهر بعدی سفر کن.'}</span>
           </div>
-
-          ${cityRelocationCardHtml}
-
-          <div class="upgrade-item upgrade-card-visual ${!nextGarage ? 'owned' : ''}">
-            <div class="upgrade-thumb icon-art">
-              <img src="${(nextGarage || GARAGE_LEVELS[0]).image}" alt="پارکینگ" />
-            </div>
-            <div class="upgrade-body">
-              <span class="upgrade-title">ظرفیت پارکینگ: ${faNum(getGarageCapacity(state))} خودرو</span>
-              <span class="upgrade-desc">${nextGarage ? `افزایش ظرفیت پارکینگ به ${faNum(nextGarage.capacity)} جای پارک.` : 'ظرفیت پارکینگ در حداکثر است!'}</span>
-            </div>
-            <div class="upgrade-cta">
-              ${nextGarage
-                ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeGarage" ${state.cash < nextGarage.cost ? 'disabled' : ''}>${faCompactPrice(nextGarage.cost)}</button>`
-                : '<span class="status-badge ok">حداکثر</span>'}
-            </div>
+          <div class="upgrade-cta">
+            ${nextHood
+              ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeShop" ${state.cash < nextHood.cost ? 'disabled' : ''}>${faCompactPrice(nextHood.cost)}</button>`
+              : `<button class="gbtn gbtn-sm gbtn-teal" id="btnJumpToCities">${icon('city')} شهرها</button>`}
           </div>
-
-          ${staffHtml}
         </div>
 
-        <div style="display:flex; flex-direction:column; gap:10px;">
-          ${state.loanDebt > 0 ? `
-            <div class="game-card" style="background:var(--gold-soft); border-color:var(--gold); flex-direction:row; align-items:center; justify-content:space-between;">
-              <div>
-                <div style="font-size:0.82rem; font-weight:900;">بدهی وام اضطراری</div>
-                <div style="font-size:0.78rem; font-weight:800; color:var(--red);">${faMillion(state.loanDebt)}</div>
-              </div>
-              <button class="gbtn gbtn-sm gbtn-green" id="btnShopPayLoan" ${state.cash >= state.loanDebt ? '' : 'disabled'}>تسویه کامل</button>
-            </div>
-          ` : ''}
-
-          <div class="game-card">
-            <div style="font-size:0.84rem; font-weight:900; color:var(--wood-dark);">کارنامه بنگاه (${escapeHtml(city.name)} — ${escapeHtml(currentHood.name)})</div>
-            <div class="stats-grid">
-              <div class="stat-box">
-                <div class="stat-label">اعتبار</div>
-                <div class="stat-val" style="color:var(--brass)">${faNum(state.reputation)} / ۱۰۰</div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-label">سود خالص کل</div>
-                <div class="stat-val" style="color:${state.stats.totalProfit >= 0 ? 'var(--green)' : 'var(--red)'}">${faMillion(state.stats.totalProfit)}</div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-label">خرید / فروش</div>
-                <div class="stat-val">${faNum(state.stats.totalBuys)} / ${faNum(state.stats.totalSells)}</div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-label">مچ‌گیری دلال‌ها</div>
-                <div class="stat-val" style="color:var(--teal-dark)">${faNum(state.stats.liarsCaught || 0)}</div>
-              </div>
-            </div>
-            <div class="ledger-row"><span>ضریب رونق بازار ${escapeHtml(city.name)}:</span><strong style="color:var(--teal-dark)">${city.marketPriceMult > 1 ? `+${faNum(Math.round((city.marketPriceMult - 1) * 100))}٪` : 'پایه'}</strong></div>
-            <div class="ledger-row"><span>اجاره روزانه فعلی:</span><strong style="color:var(--red)">${faMillion(rent)}</strong></div>
-            <div class="ledger-row" style="border:none;"><span>بهترین سود تک‌معامله:</span><strong style="color:var(--green)">${faMillion(state.stats.bestDealProfit)}</strong></div>
+        <div class="upgrade-item upgrade-card-visual ${!nextGarage ? 'owned' : ''}">
+          <div class="upgrade-thumb icon-art">
+            <img src="${(nextGarage || GARAGE_LEVELS[0]).image}" alt="پارکینگ" />
           </div>
+          <div class="upgrade-body">
+            <span class="upgrade-title">ظرفیت پارکینگ: ${faNum(getGarageCapacity(state))} خودرو</span>
+            <span class="upgrade-desc">${nextGarage ? `افزایش ظرفیت به ${faNum(nextGarage.capacity)} خودرو (+۱ جای پارک جدید).` : 'ظرفیت پارکینگ در حداکثر (۸ خودرو) است!'}</span>
+          </div>
+          <div class="upgrade-cta">
+            ${nextGarage
+              ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeGarage" ${state.cash < nextGarage.cost ? 'disabled' : ''}>+۱ جا (${faCompactPrice(nextGarage.cost)})</button>`
+              : '<span class="status-badge ok">حداکثر</span>'}
+          </div>
+        </div>
 
-          <div class="game-card" style="flex-direction:row; align-items:center; justify-content:space-between;">
+        ${staffHtml}
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        ${state.loanDebt > 0 ? `
+          <div class="game-card" style="background:var(--gold-soft); border-color:var(--gold); flex-direction:row; align-items:center; justify-content:space-between;">
             <div>
-              <div style="font-size:0.8rem; font-weight:900; color:var(--wood-dark);">تنظیمات و ذخیره خودکار</div>
-              <div style="font-size:0.7rem; font-weight:700; color:var(--green);">پیشرفت شما به‌صورت خودکار ذخیره می‌شود</div>
+              <div style="font-size:0.82rem; font-weight:900;">بدهی وام اضطراری</div>
+              <div style="font-size:0.78rem; font-weight:800; color:var(--red);">${faMillion(state.loanDebt)}</div>
             </div>
-            <button class="gbtn gbtn-sm gbtn-wood" id="btnShopOpenSettings">${icon('settings')} تنظیمات</button>
+            <button class="gbtn gbtn-sm gbtn-green" id="btnShopPayLoan" ${state.cash >= state.loanDebt ? '' : 'disabled'}>تسویه کامل</button>
           </div>
+        ` : ''}
+
+        <div class="game-card">
+          <div style="font-size:0.84rem; font-weight:900; color:var(--wood-dark);">کارنامه بنگاه (${escapeHtml(city.name)} — ${escapeHtml(currentHood.name)})</div>
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div class="stat-label">اعتبار</div>
+              <div class="stat-val" style="color:var(--brass)">${faNum(state.reputation)} / ۱۰۰</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">سود خالص کل</div>
+              <div class="stat-val" style="color:${state.stats.totalProfit >= 0 ? 'var(--green)' : 'var(--red)'}">${faMillion(state.stats.totalProfit)}</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">خرید / فروش</div>
+              <div class="stat-val">${faNum(state.stats.totalBuys)} / ${faNum(state.stats.totalSells)}</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">مچ‌گیری دلال‌ها</div>
+              <div class="stat-val" style="color:var(--teal-dark)">${faNum(state.stats.liarsCaught || 0)}</div>
+            </div>
+          </div>
+          <div class="ledger-row"><span>ضریب رونق بازار ${escapeHtml(city.name)}:</span><strong style="color:var(--teal-dark)">${city.marketPriceMult > 1 ? `+${faNum(Math.round((city.marketPriceMult - 1) * 100))}٪` : 'پایه'}</strong></div>
+          <div class="ledger-row"><span>اجاره روزانه فعلی:</span><strong style="color:var(--red)">${faMillion(rent)}</strong></div>
+          <div class="ledger-row" style="border:none;"><span>بهترین سود تک‌معامله:</span><strong style="color:var(--green)">${faMillion(state.stats.bestDealProfit)}</strong></div>
+        </div>
+
+        <div class="game-card" style="flex-direction:row; align-items:center; justify-content:space-between;">
+          <div>
+            <div style="font-size:0.8rem; font-weight:900; color:var(--wood-dark);">تنظیمات و ذخیره خودکار</div>
+            <div style="font-size:0.7rem; font-weight:700; color:var(--green);">پیشرفت شما به‌صورت خودکار ذخیره می‌شود</div>
+          </div>
+          <button class="gbtn gbtn-sm gbtn-wood" id="btnShopOpenSettings">${icon('settings')} تنظیمات</button>
         </div>
       </div>
     </div>
   `;
 
+  container.innerHTML = `
+    <div class="full-panel-scene">
+      <div class="scene-header">
+        <h2>${icon('shop', 'lg')} مدیریت ${escapeHtml(getFullShopTitle(state))} • ${escapeHtml(city.name)}</h2>
+        <div class="shop-header-actions">
+          <div class="shop-subtabs" role="tablist">
+            <button class="shop-subtab ${activeShopTab === 'upgrades' ? 'active' : ''}" data-shop-tab="upgrades" role="tab" aria-selected="${activeShopTab === 'upgrades'}">
+              ${icon('shop')} ارتقا و پرسنل
+            </button>
+            <button class="shop-subtab ${activeShopTab === 'cities' ? 'active' : ''}" data-shop-tab="cities" role="tab" aria-selected="${activeShopTab === 'cities'}">
+              ${icon('city')} شهرها ${cityMove.ready ? '<span class="subtab-ready-dot"></span>' : ''}
+            </button>
+          </div>
+          <button class="gbtn gbtn-sm gbtn-gold" id="btnBackDeskShop">بازگشت به میز</button>
+        </div>
+      </div>
+
+      ${activeShopTab === 'cities'
+        ? `<div class="cities-visual-grid">${cityCardsHtml}</div>`
+        : upgradesContentHtml}
+    </div>
+  `;
+
   document.getElementById('btnBackDeskShop').onclick = onGoDesk;
+
+  container.querySelectorAll('[data-shop-tab]').forEach((btn) => {
+    btn.onclick = () => {
+      AudioFX.playSFX('click');
+      activeShopTab = btn.getAttribute('data-shop-tab');
+      renderShop({ onGoDesk, onOpenSettings });
+    };
+  });
+
+  const jumpBtn = document.getElementById('btnJumpToCities');
+  if (jumpBtn) {
+    jumpBtn.onclick = () => {
+      AudioFX.playSFX('click');
+      activeShopTab = 'cities';
+      renderShop({ onGoDesk, onOpenSettings });
+    };
+  }
 
   const upShop = document.getElementById('btnUpgradeShop');
   if (upShop) upShop.onclick = upgradeShop;
 
-  const relocateBtn = document.getElementById('btnRelocateCity');
-  if (relocateBtn) relocateBtn.onclick = relocateToNextCity;
+  container.querySelectorAll('[data-relocate-city]').forEach((btn) => {
+    btn.onclick = relocateToNextCity;
+  });
 
   const upGarage = document.getElementById('btnUpgradeGarage');
   if (upGarage) upGarage.onclick = upgradeGarage;
@@ -746,6 +848,333 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
       if (onOpenSettings) onOpenSettings();
     };
   }
+
+  const citiesGrid = container.querySelector('.cities-visual-grid');
+  if (citiesGrid) {
+    citiesGrid.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        citiesGrid.scrollLeft -= e.deltaY;
+      }
+    }, { passive: false });
+  }
+}
+
+export function renderCollection(onGoDesk) {
+  const container = document.getElementById('scene-collection');
+  if (!container) return;
+
+  const claimed = Array.isArray(state.claimedAchievements) ? state.claimedAchievements : [];
+  const totalTrophies = ACHIEVEMENTS.length;
+  const claimedCount = claimed.length;
+  const claimableCount = getClaimableAchievements(ACHIEVEMENTS, state).length;
+
+  const album = state.album && typeof state.album === 'object' ? state.album : {};
+  const totalModels = CAR_MODELS.length;
+  const unlockedModels = countUnlockedAlbumModels();
+  const albumPct = totalModels > 0 ? Math.round((unlockedModels / totalModels) * 100) : 0;
+
+  let bodyHtml = '';
+  if (activeCollectionTab === 'trophies') {
+    const sorted = [...ACHIEVEMENTS].sort((a, b) => {
+      const aClaimed = claimed.includes(a.id);
+      const bClaimed = claimed.includes(b.id);
+      const aReady = !aClaimed && evaluateAchievement(a, state).unlocked;
+      const bReady = !bClaimed && evaluateAchievement(b, state).unlocked;
+      if (aReady !== bReady) return aReady ? -1 : 1;
+      if (aClaimed !== bClaimed) return aClaimed ? 1 : -1;
+      return 0;
+    });
+
+    const formatMetricVal = (ach, val) => {
+      if (ach.metric === 'cash' || ach.metric === 'totalProfit' || ach.metric === 'bestDealProfit') {
+        return faCompactPrice(val);
+      }
+      return faNum(val);
+    };
+
+    const cardsHtml = sorted.map((ach) => {
+      const isClaimed = claimed.includes(ach.id);
+      const ev = evaluateAchievement(ach, state);
+      const isReady = !isClaimed && ev.unlocked;
+      const cardCls = isClaimed ? 'claimed' : (isReady ? 'ready' : 'locked');
+      const medalIconName = `medal_${ach.tier}`;
+
+      return `
+        <div class="trophy-card ${cardCls} tier-${ach.tier}">
+          <div class="trophy-medal tier-${ach.tier}">
+            ${icon(ach.icon, 'lg')}
+            <span class="trophy-medal-badge" aria-hidden="true">${icon(medalIconName)}</span>
+          </div>
+          <div class="trophy-body">
+            <div class="trophy-title-row">
+              <span class="trophy-title">${escapeHtml(ach.title)}</span>
+            </div>
+            <div class="trophy-desc">${escapeHtml(ach.desc)}</div>
+            <div class="trophy-progress-row">
+              <div class="trophy-progress-track">
+                <div class="trophy-progress-fill" style="width:${ev.pct}%"></div>
+              </div>
+              <span class="trophy-progress-text">${formatMetricVal(ach, Math.min(ev.current, ev.target))} / ${formatMetricVal(ach, ev.target)}</span>
+            </div>
+          </div>
+          <div class="trophy-cta">
+            <span class="trophy-reward-pill">+${faCompactPrice(ach.reward)}</span>
+            ${isClaimed
+              ? '<span class="status-badge ok">ثبت شد</span>'
+              : (isReady
+                ? `<button class="gbtn gbtn-sm gbtn-gold" data-claim-ach="${ach.id}">دریافت جایزه</button>`
+                : '<span class="status-badge unk">در جریان</span>')}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    bodyHtml = `<div class="trophies-grid">${cardsHtml}</div>`;
+  } else {
+    const tierLabels = { 1: 'اقتصادی', 2: 'میان‌رده', 3: 'لوکس' };
+    const cardsHtml = CAR_MODELS.map((model) => {
+      const entry = album[getAlbumEntryKey(model)];
+      const bought = entry?.bought || 0;
+      const sold = entry?.sold || 0;
+      const isUnlocked = bought > 0 || sold > 0;
+
+      return `
+        <div class="album-car-card ${isUnlocked ? 'unlocked' : 'locked'}">
+          <div class="album-card-top">
+            <span class="album-tier-tag tier-${model.tier}">${tierLabels[model.tier] || 'ویژه'}</span>
+          </div>
+          <div class="album-photo-frame">
+            <img src="${ASSETS.car(model.id)}" alt="${escapeHtml(model.name)}" />
+          </div>
+          <div class="album-card-info">
+            <div class="album-car-name">${escapeHtml(model.name)}</div>
+            <div class="album-car-meta">مدل ${formatCarYear(model.minYear)} تا ${formatCarYear(model.maxYear)}</div>
+          </div>
+          <div class="album-card-status">
+            ${isUnlocked
+              ? `<span class="status-badge ok">${faNum(bought)} خرید • ${faNum(sold)} فروش</span>`
+              : '<span class="status-badge unk">در انتظار معامله</span>'}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    bodyHtml = `
+      <div class="collection-subbar">
+        <div class="album-progress-pill">
+          <span>تکمیل کلکسیون خودروها: ${faNum(unlockedModels)} از ${faNum(totalModels)} (${faNum(albumPct)}٪)</span>
+          <div class="album-progress-mini">
+            <div class="album-progress-mini-fill" style="width:${albumPct}%"></div>
+          </div>
+        </div>
+      </div>
+      <div class="album-grid">${cardsHtml}</div>
+    `;
+  }
+
+  container.innerHTML = `
+    <div class="full-panel-scene">
+      <div class="scene-header">
+        <h2>${icon(activeCollectionTab === 'trophies' ? 'trophy' : 'album', 'lg')} افتخارات و آلبوم</h2>
+        <div class="shop-header-actions">
+          <div class="shop-subtabs" role="tablist">
+            <button class="shop-subtab ${activeCollectionTab === 'trophies' ? 'active' : ''}" data-collection-tab="trophies" role="tab" aria-selected="${activeCollectionTab === 'trophies'}">
+              ${icon('trophy')} افتخارات (${faNum(claimedCount)}/${faNum(totalTrophies)})
+              ${claimableCount > 0 ? '<span class="subtab-ready-dot"></span>' : ''}
+            </button>
+            <button class="shop-subtab ${activeCollectionTab === 'album' ? 'active' : ''}" data-collection-tab="album" role="tab" aria-selected="${activeCollectionTab === 'album'}">
+              ${icon('album')} آلبوم ماشین‌ها (${faNum(unlockedModels)}/${faNum(totalModels)})
+            </button>
+          </div>
+          <button class="gbtn gbtn-sm gbtn-gold" id="btnBackDeskCollection">بازگشت به میز</button>
+        </div>
+      </div>
+      ${bodyHtml}
+    </div>
+  `;
+
+  const backBtn = document.getElementById('btnBackDeskCollection');
+  if (backBtn) backBtn.onclick = onGoDesk;
+
+  container.querySelectorAll('[data-collection-tab]').forEach((btn) => {
+    btn.onclick = () => {
+      AudioFX.playSFX('click');
+      activeCollectionTab = btn.getAttribute('data-collection-tab');
+      renderCollection(onGoDesk);
+    };
+  });
+
+  container.querySelectorAll('[data-claim-ach]').forEach((btn) => {
+    btn.onclick = () => claimAchievement(btn.getAttribute('data-claim-ach'));
+  });
+}
+
+function openStoreCheckoutModal(productId, storeId) {
+  const modal = document.getElementById('modalStoreCheckout');
+  const body = document.getElementById('modalStoreCheckoutBody');
+  const product = getStoreProduct(productId);
+  const store = getStoreInfo(storeId);
+  if (!modal || !body || !product) return;
+
+  const hasNative = !!detectNativeBillingBridge(store.id);
+  const sku = product.sku?.[store.id] || product.id;
+
+  body.innerHTML = `
+    <div class="checkout-store-banner store-${store.id}">
+      ${icon(store.id, 'lg')}
+      <div>
+        <div class="checkout-store-title">درگاه پرداخت درون‌برنامه‌ای ${escapeHtml(store.name)}</div>
+        <div class="checkout-store-sub">${escapeHtml(store.badge)} • شناسه: <code>${escapeHtml(sku)}</code></div>
+      </div>
+    </div>
+
+    <div class="checkout-product-box">
+      <div class="checkout-product-title">${escapeHtml(product.title)}</div>
+      <div class="checkout-product-sub">${escapeHtml(product.subtitle)}</div>
+      <ul class="checkout-perks">
+        ${(product.perks || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('')}
+      </ul>
+    </div>
+
+    <div class="ledger-row total">
+      <span>مبلغ قابل پرداخت:</span>
+      <strong style="color:var(--green)">${escapeHtml(product.priceLabel)}</strong>
+    </div>
+
+    <div class="checkout-env-note">
+      ${hasNative
+        ? `درگاه اصلی ${escapeHtml(store.name)} متصل است و تراکنش از طریق اپلیکیشن ${escapeHtml(store.name)} انجام می‌شود.`
+        : `نسخه پیش‌نمایش وب: برای انتقال واقعی به درگاه ${escapeHtml(store.name)} در خروجی اندروید، پلاگین Poolakey / Myket IAB به صورت خودکار فعال می‌شود.`}
+    </div>
+
+    <div class="checkout-actions">
+      <button class="gbtn gbtn-green" id="btnConfirmCheckout">تایید و پرداخت (${escapeHtml(product.priceLabel)})</button>
+      <button class="gbtn gbtn-wood" id="btnCancelCheckout">انصراف</button>
+    </div>
+  `;
+
+  modal.classList.add('open');
+
+  document.getElementById('btnCancelCheckout').onclick = () => {
+    AudioFX.playSFX('click');
+    modal.classList.remove('open');
+  };
+
+  document.getElementById('btnConfirmCheckout').onclick = async () => {
+    const btn = document.getElementById('btnConfirmCheckout');
+    if (btn) btn.disabled = true;
+    await purchaseStoreProduct(product.id, store.id);
+    modal.classList.remove('open');
+  };
+}
+
+export function renderStore(onGoDesk) {
+  const container = document.getElementById('scene-store');
+  if (!container) return;
+
+  if (!state.billing || typeof state.billing !== 'object') {
+    state.billing = { preferredStore: 'bazaar', starterPackPurchased: false, purchaseHistory: [] };
+  }
+  const activeStoreId = state.billing.preferredStore === 'myket' ? 'myket' : 'bazaar';
+  const activeStore = getStoreInfo(activeStoreId);
+  const starter = getStoreProduct('starter_pack');
+  const cashPacks = STORE_PRODUCTS.filter((p) => p.type === 'cash');
+  const starterOwned = !!state.billing.starterPackPurchased;
+
+  const storeButtonsHtml = IAP_STORES.map((s) => `
+    <button
+      type="button"
+      class="store-gateway-btn ${activeStoreId === s.id ? 'active' : ''}"
+      data-store="${s.id}"
+    >
+      ${icon(s.id)}
+      <span>${escapeHtml(s.name)}</span>
+    </button>
+  `).join('');
+
+  const packsHtml = cashPacks.map((p) => `
+    <div class="store-card store-pack-card">
+      <div class="store-pack-badge">${escapeHtml(p.badge)}</div>
+      <div class="store-pack-icon">${icon(p.icon, 'lg')}</div>
+      <div class="store-pack-title">${escapeHtml(p.title)}</div>
+      <div class="store-pack-reward">+${faMillion(p.cashReward)}</div>
+      <div class="store-pack-sub">${escapeHtml(p.subtitle)}</div>
+      <button type="button" class="gbtn gbtn-teal store-buy-btn" data-buy-product="${p.id}">
+        خرید • ${escapeHtml(p.priceLabel)}
+      </button>
+    </div>
+  `).join('');
+
+  container.innerHTML = `
+    <div class="full-panel-scene">
+      <div class="scene-header">
+        <h2>${icon('store', 'lg')} فروشگاه بنگاه‌دار</h2>
+        <div class="shop-header-actions">
+          <div class="store-gateway-tabs" role="group" aria-label="انتخاب مارکت پرداخت">
+            <span class="store-gateway-label">درگاه پرداخت:</span>
+            ${storeButtonsHtml}
+          </div>
+          <button class="gbtn gbtn-sm gbtn-gold" id="btnBackDeskStore">بازگشت به میز</button>
+        </div>
+      </div>
+
+      <div class="store-scene-wrap">
+        <div class="store-card store-starter-card ${starterOwned ? 'owned' : ''}">
+          <div class="store-starter-head">
+            <span class="store-starter-badge">${escapeHtml(starter.badge)}</span>
+            <span class="store-bridge-pill store-${activeStore.id}">
+              ${icon(activeStore.id)} اتصال به ${escapeHtml(activeStore.name)}
+            </span>
+          </div>
+          <div class="store-starter-main">
+            <div class="store-starter-icon-box">${icon('star', 'lg')}</div>
+            <div class="store-starter-info">
+              <div class="store-starter-title">${escapeHtml(starter.title)}</div>
+              <div class="store-starter-sub">${escapeHtml(starter.subtitle)}</div>
+              <div class="store-starter-perks">
+                ${starter.perks.map((perk) => `<span class="store-perk-chip">${escapeHtml(perk)}</span>`).join('')}
+              </div>
+            </div>
+            <div class="store-starter-cta">
+              ${starter.oldPriceLabel ? `<span class="store-old-price">${escapeHtml(starter.oldPriceLabel)}</span>` : ''}
+              <button
+                type="button"
+                class="gbtn ${starterOwned ? 'gbtn-green' : 'gbtn-gold'} store-buy-btn"
+                data-buy-product="${starter.id}"
+                ${starterOwned ? 'disabled' : ''}
+              >
+                ${starterOwned ? 'فعال شده روی بنگاه' : `خرید استارترپک • ${escapeHtml(starter.priceLabel)}`}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="store-packs-grid">${packsHtml}</div>
+      </div>
+    </div>
+  `;
+
+  const backBtn = document.getElementById('btnBackDeskStore');
+  if (backBtn) backBtn.onclick = onGoDesk;
+
+  container.querySelectorAll('[data-store]').forEach((btn) => {
+    btn.onclick = () => {
+      AudioFX.playSFX('click');
+      const nextStore = btn.getAttribute('data-store') === 'myket' ? 'myket' : 'bazaar';
+      state.billing.preferredStore = nextStore;
+      saveState();
+      renderStore(onGoDesk);
+    };
+  });
+
+  container.querySelectorAll('[data-buy-product]').forEach((btn) => {
+    btn.onclick = () => {
+      AudioFX.playSFX('click');
+      const productId = btn.getAttribute('data-buy-product');
+      openStoreCheckoutModal(productId, activeStoreId);
+    };
+  });
 }
 
 export function renderSettingsModal({ onToggleMute, onOpenTutorial, onOpenReset }) {
@@ -1168,12 +1597,13 @@ export function renderDayEndModal(onResetConfirmed) {
       `;
     }).join('');
 
+    const effectiveLoanRepay = getEffectiveLoanRepay(state);
     rescueHtml = `
       <div style="background:var(--red-bg); border:2px solid var(--red); border-radius:10px; padding:8px;">
         <div style="font-size:0.78rem; font-weight:900; color:var(--red); text-align:center;">
           موجودی برای اجاره‌ی ${faMillion(rent)} کم است!
         </div>
-        ${state.loanDebt === 0 ? `<button class="gbtn gbtn-gold" style="width:100%; margin-top:6px;" id="btnTakeLoan">وام فوری ${faMillion(LOAN_AMOUNT)} (بازپرداخت ${faMillion(LOAN_REPAY)})</button>` : ''}
+        ${state.loanDebt === 0 ? `<button class="gbtn gbtn-gold" style="width:100%; margin-top:6px;" id="btnTakeLoan">وام فوری ${faMillion(LOAN_AMOUNT)} (بازپرداخت ${faMillion(effectiveLoanRepay)})</button>` : ''}
         ${state.garage.length > 0 ? `<div style="font-size:0.71rem; font-weight:800; margin-top:7px;">یا حراج فوری خودرو (۷۵٪ ارزش):</div>${auctionList}` : ''}
       </div>
     `;

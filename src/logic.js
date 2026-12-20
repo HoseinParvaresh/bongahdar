@@ -61,12 +61,33 @@ export function formatCompactPrice(amountInMillions) {
   return `${sign}${Math.round(abs).toLocaleString('fa-IR')} م`;
 }
 
-export function getEngineTestCost() {
-  return BASE_ENGINE_TEST_COST;
+export function getEngineTestCost(staff) {
+  return staff?.diagScanner ? 0 : BASE_ENGINE_TEST_COST;
 }
 
 export function getTeaCost(staff) {
   return staff?.teaBoy ? STAFF_TEA_COST : BASE_TEA_COST;
+}
+
+export function computeInspectCost(baseCost, staff) {
+  const base = Number(baseCost) || 0;
+  return staff?.expert ? Math.max(1, Math.round(base * 0.5)) : base;
+}
+
+export function computeWashCost(baseCost, staff) {
+  let mult = 1;
+  if (staff?.mechanic) mult *= 0.7;
+  if (staff?.detailer) mult *= 0.5;
+  return Math.max(1, Math.round((Number(baseCost) || 0) * mult));
+}
+
+export function computeDailyRent(baseRent, staff) {
+  const base = Number(baseRent) || 0;
+  return staff?.accountant ? Math.max(1, Math.round(base * 0.75)) : base;
+}
+
+export function computeLoanRepay(baseRepay, discountedRepay, staff) {
+  return staff?.accountant ? discountedRepay : baseRepay;
 }
 
 export function pickNonRepeating(list, lastText = '') {
@@ -127,6 +148,289 @@ export function canRelocateToNextCity(cities, s) {
   return { available: true, ready: true, nextCity: next, reason: '' };
 }
 
+export function calculateGarageEstProfit(car) {
+  if (!car) return 0;
+  const totalCost = (Number(car.paidPrice) || 0) + (Number(car.spentUpgrades) || 0);
+  return Math.round((Number(car.realValue) || 0) - totalCost);
+}
+
+export function evaluateAchievement(ach, s) {
+  if (!ach || !s) return { current: 0, target: 1, unlocked: false, pct: 0 };
+  const target = Math.max(1, Number(ach.target) || 1);
+  let current = 0;
+
+  switch (ach.metric) {
+    case 'totalBuys':
+      current = s.stats?.totalBuys || 0;
+      break;
+    case 'totalSells':
+      current = s.stats?.totalSells || 0;
+      break;
+    case 'totalProfit':
+      current = Math.max(0, s.stats?.totalProfit || 0);
+      break;
+    case 'bestDealProfit':
+      current = Math.max(0, s.stats?.bestDealProfit || 0);
+      break;
+    case 'cash':
+      current = Math.max(0, s.cash || 0);
+      break;
+    case 'liarsCaught':
+      current = s.stats?.liarsCaught || 0;
+      break;
+    case 'reputation':
+      current = s.reputation || 0;
+      break;
+    case 'shirazReached':
+      current = s.cityId === 'shiraz' || s.cityId === 'isfahan' || s.cityId === 'tehran' ? 1 : 0;
+      break;
+    default:
+      current = 0;
+  }
+
+  const unlocked = current >= target;
+  const pct = Math.max(0, Math.min(100, Math.round((current / target) * 100)));
+  return { current, target, unlocked, pct };
+}
+
+export const CHARACTER_FLAGS = [
+  'elder',
+  'dealer',
+  'youth',
+  'driver',
+  'urgent',
+  'lady',
+  'stylish',
+  'auntie',
+  'vip',
+  'ladyvip'
+];
+
+export const CHARACTER_MOODS = ['neutral', 'happy', 'angry', 'shocked'];
+
+const PERSIAN_NAME_MAP = {
+  ali: 'علی',
+  hossein: 'حسین',
+  hasan: 'حسن',
+  reza: 'رضا',
+  mohammad: 'محمد',
+  mehdi: 'مهدی',
+  amir: 'امیر',
+  saeed: 'سعید',
+  hamid: 'حمید',
+  majid: 'مجید',
+  vahid: 'وحید',
+  omid: 'امید',
+  navid: 'نوید',
+  milad: 'میلاد',
+  pouya: 'پویا',
+  parsa: 'پارسا',
+  arash: 'آرش',
+  arman: 'آرمان',
+  sasan: 'ساسان',
+  nima: 'نیما',
+  sina: 'سینا',
+  erfan: 'عرفان',
+  kian: 'کیان',
+  karim: 'کریم',
+  heydar: 'حیدر',
+  khalil: 'خلیل',
+  abbas: 'عباس',
+  naser: 'ناصر',
+  farhad: 'فرهاد',
+  behzad: 'بهزاد',
+  shahram: 'شهرام',
+  kamran: 'کامران',
+  dariush: 'داریوش',
+  kambiz: 'کامبیز',
+  behrooz: 'بهروز',
+  bijan: 'بیژن',
+  asghar: 'اصغر',
+  akbar: 'اکبر',
+  ghasem: 'قاسم',
+  jaber: 'جابر',
+  jasem: 'جاسم',
+  javad: 'جواد',
+  mohsen: 'محسن',
+  masoud: 'مسعود',
+  mansour: 'منصور',
+  mortaza: 'مرتضی',
+  morteza: 'مرتضی',
+  mostafa: 'مصطفی',
+  sadegh: 'صادق',
+  ebrahim: 'ابراهیم',
+  esmaeil: 'اسماعیل',
+  yousef: 'یوسف',
+  sara: 'سارا',
+  maryam: 'مریم',
+  zahra: 'زهرا',
+  fatemeh: 'فاطمه',
+  mahsa: 'مهسا',
+  nazanin: 'نازنین',
+  mina: 'مینا',
+  neda: 'ندا',
+  shiva: 'شیوا',
+  leila: 'لیلا',
+  leyla: 'لیلا',
+  niloufar: 'نیلوفر',
+  nilufar: 'نیلوفر',
+  parisa: 'پریسا',
+  elham: 'الهام',
+  negah: 'نگاه',
+  negar: 'نگار',
+  narges: 'نرگس',
+  samira: 'سمیرا',
+  sahra: 'صحرا',
+  sahar: 'سحر',
+  shirin: 'شیرین',
+  setareh: 'ستاره',
+  tara: 'تارا',
+  dorsa: 'درسا',
+  hana: 'حنا',
+  yasamin: 'یاسمین',
+  yasaman: 'یاسمن',
+  mahshid: 'مهشید',
+  fariba: 'فریبا',
+  parvin: 'پروین',
+  mahin: 'مهین',
+  zohreh: 'زهره',
+  azadeh: 'آزاده',
+  arezo: 'آرزو',
+  arezoo: 'آرزو',
+  roya: 'رویا',
+  sanaz: 'ساناز',
+  tina: 'تینا',
+  bahar: 'بهار',
+  darya: 'دریا',
+  melika: 'ملیکا',
+  mobina: 'مبینا',
+  kimia: 'کیمیا',
+  atena: 'آتنا',
+  ghazal: 'غزل',
+  farnaz: 'فرناز',
+  golnaz: 'گلناز',
+  soheila: 'سهیلا',
+  nasrin: 'نسرین',
+  simin: 'سیمین',
+  marjan: 'مرجان'
+};
+
+export function transliteratePersianName(rawName) {
+  const key = String(rawName || '').trim().toLowerCase();
+  if (!key) return '';
+  return PERSIAN_NAME_MAP[key] || rawName;
+}
+
+export function parseCharacterAssetFilename(filename) {
+  const base = String(filename || '')
+    .split('/')
+    .pop()
+    .replace(/\.(png|webp|jpg|jpeg)$/i, '');
+  const parts = base.split('_');
+  if (parts.length !== 3) return null;
+  const [rawName, moodRaw, flagRaw] = parts;
+  const mood = moodRaw.toLowerCase();
+  const flag = flagRaw.toLowerCase();
+  if (!rawName || !CHARACTER_MOODS.includes(mood) || !CHARACTER_FLAGS.includes(flag)) {
+    return null;
+  }
+  return {
+    rawName: rawName.toLowerCase(),
+    persianName: transliteratePersianName(rawName),
+    mood,
+    flag
+  };
+}
+
+export function getAlbumEntryKey(carOrModel) {
+  if (!carOrModel) return '';
+  const modelId = carOrModel.modelId || carOrModel.id || '';
+  const colorName = carOrModel.colorName || 'پیش‌فرض';
+  return `${modelId}::${colorName}`;
+}
+
+export function recordCarInAlbum(album, car, action = 'buy') {
+  if (!car) return album && typeof album === 'object' ? album : {};
+  const next = album && typeof album === 'object' ? { ...album } : {};
+  const key = getAlbumEntryKey(car);
+  if (!key) return next;
+  const prev = next[key] || {
+    modelId: car.modelId || car.id,
+    colorName: car.colorName || 'پیش‌فرض',
+    bought: 0,
+    sold: 0
+  };
+  next[key] = {
+    ...prev,
+    bought: prev.bought + (action === 'buy' ? 1 : 0),
+    sold: prev.sold + (action === 'sell' ? 1 : 0)
+  };
+  return next;
+}
+
+export function getClaimableAchievements(achievements, s) {
+  if (!Array.isArray(achievements) || !s) return [];
+  const claimed = Array.isArray(s.claimedAchievements) ? s.claimedAchievements : [];
+  return achievements.filter((ach) => !claimed.includes(ach.id) && evaluateAchievement(ach, s).unlocked);
+}
+
+export function applyStorePurchaseToState(s, product, storeId = 'bazaar', orderId = '') {
+  if (!s || !product) {
+    return { ok: false, reason: 'اطلاعات بسته نامعتبر است.' };
+  }
+  if (!s.billing || typeof s.billing !== 'object') {
+    s.billing = { preferredStore: 'bazaar', starterPackPurchased: false, purchaseHistory: [] };
+  }
+  if (product.oneTime && s.billing.starterPackPurchased) {
+    return { ok: false, reason: 'استارترپک قبلاً روی این بنگاه فعال شده است.' };
+  }
+
+  const normalizedStore = storeId === 'myket' ? 'myket' : 'bazaar';
+  const cashAdded = Math.max(0, Math.round(Number(product.cashReward) || 0));
+  s.cash = (Number(s.cash) || 0) + cashAdded;
+
+  let staffGranted = null;
+  if (product.grantStaff) {
+    if (!s.staff || typeof s.staff !== 'object') s.staff = {};
+    if (!s.staff[product.grantStaff]) {
+      s.staff[product.grantStaff] = true;
+      staffGranted = product.grantStaff;
+    }
+  }
+
+  let repAdded = 0;
+  if (product.reputationDelta) {
+    const prevRep = Number(s.reputation) || 50;
+    const nextRep = Math.max(0, Math.min(100, prevRep + Number(product.reputationDelta)));
+    repAdded = nextRep - prevRep;
+    s.reputation = nextRep;
+  }
+
+  if (product.id === 'starter_pack' || product.oneTime) {
+    s.billing.starterPackPurchased = true;
+  }
+  s.billing.preferredStore = normalizedStore;
+  if (!Array.isArray(s.billing.purchaseHistory)) s.billing.purchaseHistory = [];
+  s.billing.purchaseHistory.unshift({
+    id: orderId || `${normalizedStore}_${Date.now()}`,
+    productId: product.id,
+    title: product.title,
+    storeId: normalizedStore,
+    cashAdded,
+    priceToman: product.priceToman || 0,
+    at: Date.now()
+  });
+  s.billing.purchaseHistory = s.billing.purchaseHistory.slice(0, 20);
+
+  return {
+    ok: true,
+    storeId: normalizedStore,
+    cashAdded,
+    staffGranted,
+    repAdded
+  };
+}
+
 export function normalizeLoadedState(parsed) {
   if (!parsed || typeof parsed.cash !== 'number' || !Array.isArray(parsed.garage)) {
     return null;
@@ -138,9 +442,22 @@ export function normalizeLoadedState(parsed) {
   if (!normalized.audio) {
     normalized.audio = { muted: false, bgmVolume: 0.35, sfxVolume: 0.8 };
   }
-  if (!normalized.staff) {
-    normalized.staff = { teaBoy: false, expert: false, mechanic: false };
-  }
+  normalized.staff = {
+    teaBoy: false,
+    expert: false,
+    mechanic: false,
+    detailer: false,
+    diagScanner: false,
+    advertiser: false,
+    accountant: false,
+    ...(normalized.staff && typeof normalized.staff === 'object' ? normalized.staff : {})
+  };
+  const rawBilling = normalized.billing && typeof normalized.billing === 'object' ? normalized.billing : {};
+  normalized.billing = {
+    preferredStore: rawBilling.preferredStore === 'myket' ? 'myket' : 'bazaar',
+    starterPackPurchased: !!rawBilling.starterPackPurchased,
+    purchaseHistory: Array.isArray(rawBilling.purchaseHistory) ? rawBilling.purchaseHistory : []
+  };
   if (typeof normalized.hasStarted !== 'boolean') {
     normalized.hasStarted = !!normalized.shopName;
   }
@@ -149,7 +466,19 @@ export function normalizeLoadedState(parsed) {
     : '';
   delete normalized.adInspectsUsedToday;
   delete normalized.specialOrder;
-  delete normalized.claimedAchievements;
+  if (!Array.isArray(normalized.claimedAchievements)) {
+    normalized.claimedAchievements = [];
+  }
+  let album = normalized.album && typeof normalized.album === 'object' && !Array.isArray(normalized.album)
+    ? { ...normalized.album }
+    : {};
+  for (const car of normalized.garage) {
+    const key = getAlbumEntryKey(car);
+    if (key && !album[key]) {
+      album = recordCarInAlbum(album, car, 'buy');
+    }
+  }
+  normalized.album = album;
   if (!normalized.stats) {
     normalized.stats = {};
   }
@@ -162,3 +491,4 @@ export function normalizeLoadedState(parsed) {
   }
   return normalized;
 }
+

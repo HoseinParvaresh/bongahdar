@@ -7,8 +7,9 @@ import {
   renderDesk,
   renderGarage,
   renderShop,
+  renderCollection,
+  renderStore,
   renderSettingsModal,
-  renderConfirmCloseShopModal,
   renderWelcomeModal,
   renderNewspaperModal,
   renderTutorialModal,
@@ -82,20 +83,11 @@ function openSettingsModal() {
   });
 }
 
-function requestCloseShop() {
-  if (state.dayEnded || state.gameOver) {
-    openEndOfDay();
-    return;
-  }
-  renderConfirmCloseShopModal(() => openEndOfDay());
-}
-
 function refreshHUD() {
   renderHUD({
     activeScene,
     onSwitchScene: switchScene,
     onOpenNews: () => renderNewspaperModal(false),
-    onRequestCloseShop: requestCloseShop,
     onOpenSettings: openSettingsModal
   });
 }
@@ -110,6 +102,8 @@ function switchScene(sceneName) {
   if (sceneName === 'desk') renderDesk();
   if (sceneName === 'garage') renderGarage(() => switchScene('desk'));
   if (sceneName === 'shop') renderShop({ onGoDesk: () => switchScene('desk'), onOpenSettings: openSettingsModal });
+  if (sceneName === 'collection') renderCollection(() => switchScene('desk'));
+  if (sceneName === 'store') renderStore(() => switchScene('desk'));
 }
 
 function openResetModal() {
@@ -120,12 +114,13 @@ function openResetModal() {
 function handleResetConfirmed() {
   AudioFX.playSFX('click');
   document.getElementById('modalConfirmReset').classList.remove('open');
-  document.getElementById('modalConfirmCloseShop').classList.remove('open');
   document.getElementById('modalSettings').classList.remove('open');
   document.getElementById('modalDayEnd').classList.remove('open');
   document.getElementById('modalContract').classList.remove('open');
   document.getElementById('modalNewspaper').classList.remove('open');
   document.getElementById('modalTutorial').classList.remove('open');
+  const checkoutEl = document.getElementById('modalStoreCheckout');
+  if (checkoutEl) checkoutEl.classList.remove('open');
   resetState();
   activeScene = 'desk';
   document.querySelectorAll('.scene').forEach((sec) => sec.classList.toggle('active', sec.id === 'scene-desk'));
@@ -138,6 +133,8 @@ function renderAll() {
   renderDesk();
   renderGarage(() => switchScene('desk'));
   renderShop({ onGoDesk: () => switchScene('desk'), onOpenSettings: openSettingsModal });
+  renderCollection(() => switchScene('desk'));
+  renderStore(() => switchScene('desk'));
 }
 
 function openMorningNewspaper() {
@@ -177,6 +174,8 @@ registerGameHooks({
   renderDesk,
   renderGarage: () => renderGarage(() => switchScene('desk')),
   renderShop: () => renderShop({ onGoDesk: () => switchScene('desk'), onOpenSettings: openSettingsModal }),
+  renderCollection: () => renderCollection(() => switchScene('desk')),
+  renderStore: () => renderStore(() => switchScene('desk')),
   renderHUD: refreshHUD
 });
 
@@ -196,12 +195,12 @@ if (settingsModalEl) {
   });
 }
 
-const closeShopModalEl = document.getElementById('modalConfirmCloseShop');
-if (closeShopModalEl) {
-  closeShopModalEl.addEventListener('click', (e) => {
-    if (e.target === closeShopModalEl) {
+const checkoutModalEl = document.getElementById('modalStoreCheckout');
+if (checkoutModalEl) {
+  checkoutModalEl.addEventListener('click', (e) => {
+    if (e.target === checkoutModalEl) {
       AudioFX.playSFX('click');
-      closeShopModalEl.classList.remove('open');
+      checkoutModalEl.classList.remove('open');
     }
   });
 }

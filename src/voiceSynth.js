@@ -4,8 +4,13 @@ const ARCHETYPE_PROFILES = {
   elder: { malePitch: 132, femalePitch: 235, rateMs: 92, wobble: 8, wave: 'triangle' },
   dealer: { malePitch: 152, femalePitch: 268, rateMs: 72, wobble: 18, wave: 'sawtooth' },
   youth: { malePitch: 185, femalePitch: 315, rateMs: 64, wobble: 22, wave: 'triangle' },
+  driver: { malePitch: 148, femalePitch: 255, rateMs: 76, wobble: 14, wave: 'triangle' },
   urgent: { malePitch: 168, femalePitch: 285, rateMs: 62, wobble: 16, wave: 'triangle' },
-  vip: { malePitch: 128, femalePitch: 252, rateMs: 84, wobble: 10, wave: 'sine' }
+  lady: { malePitch: 150, femalePitch: 278, rateMs: 74, wobble: 12, wave: 'sine' },
+  stylish: { malePitch: 175, femalePitch: 325, rateMs: 62, wobble: 20, wave: 'triangle' },
+  auntie: { malePitch: 140, femalePitch: 244, rateMs: 88, wobble: 11, wave: 'triangle' },
+  vip: { malePitch: 128, femalePitch: 252, rateMs: 84, wobble: 10, wave: 'sine' },
+  ladyvip: { malePitch: 135, femalePitch: 262, rateMs: 82, wobble: 9, wave: 'sine' }
 };
 
 const MOOD_CONTOURS = {

@@ -28,6 +28,8 @@ import {
   computeDailyRent,
   computeLoanRepay,
   pickNonRepeating,
+  getCustomerSpriteKey,
+  filterNonRepeatingCustomers,
   getCityById,
   transliteratePersianName
 } from './logic.js';
@@ -243,25 +245,35 @@ export function spawnCustomer(s) {
     (k) => ARCHETYPES[k] && Array.isArray(hood.characters[k]) && hood.characters[k].length > 0
   );
 
-  const buildPool = (isSell) => {
-    const base = [];
+  const buildCandidatePairs = (isSell) => {
+    const pairs = [];
     for (const key of registeredKeys) {
       const arch = ARCHETYPES[key];
       if (!isSell && arch.sellerOnly) continue;
       if ((arch.minLevel || 1) >= 2 && !canSpawnVip) continue;
-      base.push(arch);
+      const variants = hood.characters[key];
+      for (const variant of variants) {
+        pairs.push({ archetype: arch, variant });
+      }
     }
-    if (base.length > 0) return base;
-    return isSell
+    if (pairs.length > 0) return pairs;
+    const fallbackArchs = isSell
       ? [ARCHETYPES.elder, ARCHETYPES.dealer, ARCHETYPES.youth, ARCHETYPES.urgent]
       : [ARCHETYPES.elder, ARCHETYPES.dealer, ARCHETYPES.youth];
+    return fallbackArchs.map((arch) => ({
+      archetype: arch,
+      variant: getNeighborhoodCharacterVariant(arch.id, s)
+    }));
   };
 
-  const pool = buildPool(type === 'sell');
-  const archetype = pick(pool);
+  const prevKey = s.lastCustomerKey || getCustomerSpriteKey(s.currentCustomer);
+  const candidatePairs = filterNonRepeatingCustomers(buildCandidatePairs(type === 'sell'), prevKey);
+  const pickedPair = pick(candidatePairs);
+  const archetype = pickedPair.archetype;
+  const spriteVariant = pickedPair.variant;
+  s.lastCustomerKey = getCustomerSpriteKey(spriteVariant) || archetype.id;
   if (type === 'buy') s.hadBuyerToday = true;
 
-  const spriteVariant = getNeighborhoodCharacterVariant(archetype.id, s);
   const dialogues = getCityDialogues(archetype.id, s);
   const name = spriteVariant.persianName
     || (Array.isArray(spriteVariant.names) && spriteVariant.names.length > 0 ? pick(spriteVariant.names) : '')
@@ -452,8 +464,8 @@ export function createFreshState() {
       accountant: false
     },
     billing: {
-      preferredStore: 'bazaar',
       starterPackPurchased: false,
+      purchasedOneTime: [],
       purchaseHistory: []
     },
     dailyNewsId: 'normal',
@@ -462,6 +474,7 @@ export function createFreshState() {
     customerIndex: 0,
     hadBuyerToday: false,
     currentCustomer: null,
+    lastCustomerKey: '',
     dayEnded: false,
     gameOver: false,
     loanDebt: 0,

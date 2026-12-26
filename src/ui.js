@@ -48,12 +48,12 @@ import {
   recalcCarValues
 } from './state.js';
 import {
-  IAP_STORES,
+  STORE_INFO,
   STORE_PRODUCTS,
-  getStoreInfo,
   getStoreProduct,
+  isOneTimeProductPurchased,
   detectNativeBillingBridge
-} from './billing.js';
+} from './billing/index.js';
 import {
   testEngine,
   inspectCurrentCar,
@@ -82,6 +82,7 @@ import {
 } from './bargain.js';
 
 let activeShopTab = 'upgrades';
+let lastRenderedShopTab = 'upgrades';
 let activeCollectionTab = 'trophies';
 
 function attachImgFallback(imgEl, expectedPath) {
@@ -110,7 +111,6 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onOpenSettin
   const hood = getNeighborhoodConfig(state);
   const safeShopTitle = escapeHtml(getFullShopTitle(state));
   const claimableCount = getClaimableAchievements(ACHIEVEMENTS, state).length;
-  const albumCount = countUnlockedAlbumModels();
   const starterPending = !state.billing?.starterPackPurchased;
 
   hud.innerHTML = `
@@ -157,9 +157,7 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onOpenSettin
         <span class="hud-btn-label">ارتقا</span>
       </button>
       <button class="hud-nav-btn ${activeScene === 'collection' ? 'active' : ''}" data-scene="collection" title="افتخارات و آلبوم ماشین‌ها">
-        ${claimableCount > 0
-          ? `<span class="hud-alert-dot">${faNum(claimableCount)}</span>`
-          : `<span class="hud-count-dot album-dot">${faNum(albumCount)}/${faNum(CAR_MODELS.length)}</span>`}
+        ${claimableCount > 0 ? `<span class="hud-alert-dot">${faNum(claimableCount)}</span>` : ''}
         ${icon('trophy')}
         <span class="hud-btn-label">افتخارات</span>
       </button>
@@ -167,9 +165,6 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onOpenSettin
         ${starterPending ? '<span class="hud-count-dot store-offer-dot">ویژه</span>' : ''}
         ${icon('store')}
         <span class="hud-btn-label">فروشگاه</span>
-      </button>
-      <button class="hud-nav-btn icon-only" id="btnHudNews" title="روزنامه امروز" aria-label="روزنامه امروز">
-        ${icon('news')}
       </button>
       <button class="hud-nav-btn icon-only" id="btnHudSettings" title="تنظیمات" aria-label="تنظیمات">
         ${icon('settings')}
@@ -184,7 +179,6 @@ export function renderHUD({ activeScene, onSwitchScene, onOpenNews, onOpenSettin
   if (addStoreBtn) {
     addStoreBtn.onclick = () => onSwitchScene('store');
   }
-  document.getElementById('btnHudNews').onclick = onOpenNews;
   document.getElementById('btnHudSettings').onclick = () => {
     AudioFX.playSFX('click');
     if (onOpenSettings) onOpenSettings();
@@ -471,7 +465,7 @@ export function renderGarage(onGoDesk) {
           <button class="gbtn gbtn-sm gbtn-gold" id="btnBackDeskTop">بازگشت به میز معامله</button>
         </div>
         <div class="game-card" style="margin:auto; text-align:center; max-width:380px; padding:24px;">
-          <div style="font-size:0.95rem; font-weight:900;">پارکینگ فعلاً خالی است!</div>
+          <div style="font-size:0.95rem; font-weight:900;">پارکینگ فعلا خالیه!</div>
           <div style="font-size:0.78rem; color:var(--ink-muted); font-weight:700;">
             برگرد به میز معامله و اولین ماشینت را با قیمت خوب خریداری کن.
           </div>
@@ -578,6 +572,9 @@ export function renderGarage(onGoDesk) {
 
 export function renderShop({ onGoDesk, onOpenSettings }) {
   const container = document.getElementById('scene-shop');
+  const prevPanel = container.querySelector('.full-panel-scene');
+  const prevScrollTop = prevPanel && lastRenderedShopTab === activeShopTab ? prevPanel.scrollTop : 0;
+  lastRenderedShopTab = activeShopTab;
   const city = getCityConfig(state);
   const currentHood = getNeighborhoodConfig(state);
   const nextHood = getNextNeighborhoodConfig(state);
@@ -602,7 +599,7 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
         <div class="upgrade-cta">
           ${owned
           ? '<span class="status-badge ok">فعال</span>'
-          : `<button class="gbtn gbtn-sm gbtn-teal" data-hire="${u.id}" ${state.cash < u.cost ? 'disabled' : ''}>${faCompactPrice(u.cost)}</button>`}
+          : `<button class="gbtn gbtn-sm gbtn-teal" data-hire="${u.id}" ${state.cash < u.cost ? 'disabled' : ''}>${faMillion(u.cost)}</button>`}
         </div>
       </div>
     `;
@@ -698,41 +695,43 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
       <div class="game-card">
         <div style="font-size:0.86rem; font-weight:900; color:var(--wood-dark);">ارتقای محله، پارکینگ و پرسنل</div>
 
-        <div class="upgrade-item upgrade-card-visual ${!nextHood ? 'owned' : ''}">
-          <div class="upgrade-thumb photo">
-            <img src="${hoodPreview}" alt="محله ${escapeHtml(nextHood ? nextHood.name : currentHood.name)}" />
-          </div>
-          <div class="upgrade-body">
-            <span class="upgrade-title">
+        <div class="upgrades-grid">
+          <div class="upgrade-item upgrade-card-visual ${!nextHood ? 'owned' : ''}">
+            <div class="upgrade-thumb photo">
+              <img src="${hoodPreview}" alt="محله ${escapeHtml(nextHood ? nextHood.name : currentHood.name)}" />
+            </div>
+            <div class="upgrade-body">
+              <span class="upgrade-title">
+                ${nextHood
+                  ? `ارتقا به محله «${escapeHtml(nextHood.name)}» (سطح ${faNum(nextHood.level)} ${escapeHtml(city.name)})`
+                  : `محله «${escapeHtml(currentHood.name)}» — بالاترین سطح ${escapeHtml(city.name)}`}
+              </span>
+              <span class="upgrade-desc">${nextHood ? escapeHtml(nextHood.desc) : 'به بهترین محله این شهر رسیدی! از تب شهرها به شهر بعدی سفر کن.'}</span>
+            </div>
+            <div class="upgrade-cta">
               ${nextHood
-                ? `ارتقا به محله «${escapeHtml(nextHood.name)}» (سطح ${faNum(nextHood.level)} ${escapeHtml(city.name)})`
-                : `محله «${escapeHtml(currentHood.name)}» — بالاترین سطح ${escapeHtml(city.name)}`}
-            </span>
-            <span class="upgrade-desc">${nextHood ? escapeHtml(nextHood.desc) : 'به بهترین محله این شهر رسیدی! از تب شهرها به شهر بعدی سفر کن.'}</span>
+                ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeShop" ${state.cash < nextHood.cost ? 'disabled' : ''}>${faMillion(nextHood.cost)}</button>`
+                : `<button class="gbtn gbtn-sm gbtn-teal" id="btnJumpToCities">${icon('city')} شهرها</button>`}
+            </div>
           </div>
-          <div class="upgrade-cta">
-            ${nextHood
-              ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeShop" ${state.cash < nextHood.cost ? 'disabled' : ''}>${faCompactPrice(nextHood.cost)}</button>`
-              : `<button class="gbtn gbtn-sm gbtn-teal" id="btnJumpToCities">${icon('city')} شهرها</button>`}
-          </div>
-        </div>
 
-        <div class="upgrade-item upgrade-card-visual ${!nextGarage ? 'owned' : ''}">
-          <div class="upgrade-thumb icon-art">
-            <img src="${(nextGarage || GARAGE_LEVELS[0]).image}" alt="پارکینگ" />
+          <div class="upgrade-item upgrade-card-visual ${!nextGarage ? 'owned' : ''}">
+            <div class="upgrade-thumb icon-art">
+              <img src="${(nextGarage || GARAGE_LEVELS[0]).image}" alt="پارکینگ" />
+            </div>
+            <div class="upgrade-body">
+              <span class="upgrade-title">ظرفیت پارکینگ: ${faNum(getGarageCapacity(state))} خودرو</span>
+              <span class="upgrade-desc">${nextGarage ? `افزایش ظرفیت به ${faNum(nextGarage.capacity)} خودرو (+۱ جای پارک جدید).` : 'ظرفیت پارکینگ در حداکثر (۸ خودرو) است!'}</span>
+            </div>
+            <div class="upgrade-cta">
+              ${nextGarage
+                ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeGarage" ${state.cash < nextGarage.cost ? 'disabled' : ''}>+۱ جا (${faMillion(nextGarage.cost)})</button>`
+                : '<span class="status-badge ok">حداکثر</span>'}
+            </div>
           </div>
-          <div class="upgrade-body">
-            <span class="upgrade-title">ظرفیت پارکینگ: ${faNum(getGarageCapacity(state))} خودرو</span>
-            <span class="upgrade-desc">${nextGarage ? `افزایش ظرفیت به ${faNum(nextGarage.capacity)} خودرو (+۱ جای پارک جدید).` : 'ظرفیت پارکینگ در حداکثر (۸ خودرو) است!'}</span>
-          </div>
-          <div class="upgrade-cta">
-            ${nextGarage
-              ? `<button class="gbtn gbtn-sm gbtn-gold" id="btnUpgradeGarage" ${state.cash < nextGarage.cost ? 'disabled' : ''}>+۱ جا (${faCompactPrice(nextGarage.cost)})</button>`
-              : '<span class="status-badge ok">حداکثر</span>'}
-          </div>
-        </div>
 
-        ${staffHtml}
+          ${staffHtml}
+        </div>
       </div>
 
       <div style="display:flex; flex-direction:column; gap:10px;">
@@ -770,14 +769,6 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
           <div class="ledger-row"><span>اجاره روزانه فعلی:</span><strong style="color:var(--red)">${faMillion(rent)}</strong></div>
           <div class="ledger-row" style="border:none;"><span>بهترین سود تک‌معامله:</span><strong style="color:var(--green)">${faMillion(state.stats.bestDealProfit)}</strong></div>
         </div>
-
-        <div class="game-card" style="flex-direction:row; align-items:center; justify-content:space-between;">
-          <div>
-            <div style="font-size:0.8rem; font-weight:900; color:var(--wood-dark);">تنظیمات و ذخیره خودکار</div>
-            <div style="font-size:0.7rem; font-weight:700; color:var(--green);">پیشرفت شما به‌صورت خودکار ذخیره می‌شود</div>
-          </div>
-          <button class="gbtn gbtn-sm gbtn-wood" id="btnShopOpenSettings">${icon('settings')} تنظیمات</button>
-        </div>
       </div>
     </div>
   `;
@@ -804,6 +795,12 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
         : upgradesContentHtml}
     </div>
   `;
+
+  const nextPanel = container.querySelector('.full-panel-scene');
+  if (nextPanel && prevScrollTop > 0) {
+    nextPanel.scrollTop = prevScrollTop;
+    requestAnimationFrame(() => { nextPanel.scrollTop = prevScrollTop; });
+  }
 
   document.getElementById('btnBackDeskShop').onclick = onGoDesk;
 
@@ -840,14 +837,6 @@ export function renderShop({ onGoDesk, onOpenSettings }) {
 
   const payBtn = document.getElementById('btnShopPayLoan');
   if (payBtn) payBtn.onclick = payLoan;
-
-  const openSetBtn = document.getElementById('btnShopOpenSettings');
-  if (openSetBtn) {
-    openSetBtn.onclick = () => {
-      AudioFX.playSFX('click');
-      if (onOpenSettings) onOpenSettings();
-    };
-  }
 
   const citiesGrid = container.querySelector('.cities-visual-grid');
   if (citiesGrid) {
@@ -1010,46 +999,44 @@ export function renderCollection(onGoDesk) {
   });
 }
 
-function openStoreCheckoutModal(productId, storeId) {
+function openStoreCheckoutModal(productId) {
   const modal = document.getElementById('modalStoreCheckout');
   const body = document.getElementById('modalStoreCheckoutBody');
   const product = getStoreProduct(productId);
-  const store = getStoreInfo(storeId);
   if (!modal || !body || !product) return;
 
-  const hasNative = !!detectNativeBillingBridge(store.id);
-  const sku = product.sku?.[store.id] || product.id;
+  const hasNative = !!detectNativeBillingBridge();
 
   body.innerHTML = `
-    <div class="checkout-store-banner store-${store.id}">
-      ${icon(store.id, 'lg')}
+    <div class="checkout-store-banner" style="background:${STORE_INFO.bannerBg};">
+      <span class="game-icon lg" aria-hidden="true">${STORE_INFO.logoSvg}</span>
       <div>
-        <div class="checkout-store-title">درگاه پرداخت درون‌برنامه‌ای ${escapeHtml(store.name)}</div>
-        <div class="checkout-store-sub">${escapeHtml(store.badge)} • شناسه: <code>${escapeHtml(sku)}</code></div>
+        <div class="checkout-store-title">درگاه پرداخت درون‌برنامه‌ای ${escapeHtml(STORE_INFO.name)}</div>
+        <div class="checkout-store-sub">${escapeHtml(STORE_INFO.badge)} • شناسه: <code>${escapeHtml(product.sku)}</code></div>
       </div>
     </div>
 
-    <div class="checkout-product-box">
-      <div class="checkout-product-title">${escapeHtml(product.title)}</div>
-      <div class="checkout-product-sub">${escapeHtml(product.subtitle)}</div>
-      <ul class="checkout-perks">
-        ${(product.perks || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('')}
-      </ul>
-    </div>
-
-    <div class="ledger-row total">
-      <span>مبلغ قابل پرداخت:</span>
-      <strong style="color:var(--green)">${escapeHtml(product.priceLabel)}</strong>
+    <div class="checkout-product-box checkout-product-with-art">
+      <div class="checkout-product-art">
+        <img src="${product.image}" alt="${escapeHtml(product.title)}" />
+      </div>
+      <div class="checkout-product-meta">
+        <div class="checkout-product-title">${escapeHtml(product.title)}</div>
+        <div class="checkout-product-sub">${escapeHtml(product.subtitle)}</div>
+        <ul class="checkout-perks">
+          ${(product.perks || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('')}
+        </ul>
+      </div>
     </div>
 
     <div class="checkout-env-note">
       ${hasNative
-        ? `درگاه اصلی ${escapeHtml(store.name)} متصل است و تراکنش از طریق اپلیکیشن ${escapeHtml(store.name)} انجام می‌شود.`
-        : `نسخه پیش‌نمایش وب: برای انتقال واقعی به درگاه ${escapeHtml(store.name)} در خروجی اندروید، پلاگین Poolakey / Myket IAB به صورت خودکار فعال می‌شود.`}
+        ? `پرداخت از طریق اپلیکیشن ${escapeHtml(STORE_INFO.name)} انجام می‌شود و مبلغ نهایی روی صفحه پرداخت مارکت نمایش داده خواهد شد.`
+        : `نسخه پیش‌نمایش وب: در خروجی اندروید اختصاصی ${escapeHtml(STORE_INFO.name)} (${escapeHtml(STORE_INFO.sdkLabel)}) این خرید به درگاه رسمی متصل می‌شود.`}
     </div>
 
     <div class="checkout-actions">
-      <button class="gbtn gbtn-green" id="btnConfirmCheckout">تایید و پرداخت (${escapeHtml(product.priceLabel)})</button>
+      <button class="gbtn gbtn-green" id="btnConfirmCheckout">ادامه پرداخت در ${escapeHtml(STORE_INFO.shortName)}</button>
       <button class="gbtn gbtn-wood" id="btnCancelCheckout">انصراف</button>
     </div>
   `;
@@ -1064,7 +1051,7 @@ function openStoreCheckoutModal(productId, storeId) {
   document.getElementById('btnConfirmCheckout').onclick = async () => {
     const btn = document.getElementById('btnConfirmCheckout');
     if (btn) btn.disabled = true;
-    await purchaseStoreProduct(product.id, store.id);
+    await purchaseStoreProduct(product.id);
     modal.classList.remove('open');
   };
 }
@@ -1074,47 +1061,49 @@ export function renderStore(onGoDesk) {
   if (!container) return;
 
   if (!state.billing || typeof state.billing !== 'object') {
-    state.billing = { preferredStore: 'bazaar', starterPackPurchased: false, purchaseHistory: [] };
+    state.billing = { starterPackPurchased: false, purchasedOneTime: [], purchaseHistory: [] };
   }
-  const activeStoreId = state.billing.preferredStore === 'myket' ? 'myket' : 'bazaar';
-  const activeStore = getStoreInfo(activeStoreId);
   const starter = getStoreProduct('starter_pack');
-  const cashPacks = STORE_PRODUCTS.filter((p) => p.type === 'cash');
-  const starterOwned = !!state.billing.starterPackPurchased;
+  const otherPacks = STORE_PRODUCTS.filter((p) => p.id !== 'starter_pack');
+  const starterOwned = isOneTimeProductPurchased(state.billing, starter);
 
-  const storeButtonsHtml = IAP_STORES.map((s) => `
-    <button
-      type="button"
-      class="store-gateway-btn ${activeStoreId === s.id ? 'active' : ''}"
-      data-store="${s.id}"
-    >
-      ${icon(s.id)}
-      <span>${escapeHtml(s.name)}</span>
-    </button>
-  `).join('');
-
-  const packsHtml = cashPacks.map((p) => `
-    <div class="store-card store-pack-card">
-      <div class="store-pack-badge">${escapeHtml(p.badge)}</div>
-      <div class="store-pack-icon">${icon(p.icon, 'lg')}</div>
-      <div class="store-pack-title">${escapeHtml(p.title)}</div>
-      <div class="store-pack-reward">+${faMillion(p.cashReward)}</div>
-      <div class="store-pack-sub">${escapeHtml(p.subtitle)}</div>
-      <button type="button" class="gbtn gbtn-teal store-buy-btn" data-buy-product="${p.id}">
-        خرید • ${escapeHtml(p.priceLabel)}
-      </button>
-    </div>
-  `).join('');
+  const packsHtml = otherPacks.map((p) => {
+    const owned = isOneTimeProductPurchased(state.billing, p);
+    const isBundle = p.type === 'bundle';
+    return `
+      <div class="store-card store-pack-card ${isBundle ? 'is-bundle' : ''} ${owned ? 'owned' : ''}">
+        <span class="store-pack-badge ${isBundle ? 'bundle-badge' : ''}">${escapeHtml(p.badge)}</span>
+        <div class="store-pack-art">
+          <img src="${p.image}" alt="${escapeHtml(p.title)}" />
+        </div>
+        <div class="store-pack-title">${escapeHtml(p.title)}</div>
+        <div class="store-pack-reward">+${faMillion(p.cashReward)}</div>
+        <div class="store-pack-sub">${escapeHtml(p.subtitle)}</div>
+        ${isBundle && Array.isArray(p.perks) ? `
+          <div class="store-pack-mini-perks">
+            ${p.perks.slice(1).map((perk) => `<span class="store-mini-chip">${escapeHtml(perk)}</span>`).join('')}
+          </div>
+        ` : ''}
+        <button
+          type="button"
+          class="gbtn ${owned ? 'gbtn-green' : (isBundle ? 'gbtn-gold' : 'gbtn-teal')} store-buy-btn"
+          data-buy-product="${p.id}"
+          ${owned ? 'disabled' : ''}
+        >
+          ${owned ? 'فعال شده' : `خرید از ${escapeHtml(STORE_INFO.shortName)}`}
+        </button>
+      </div>
+    `;
+  }).join('');
 
   container.innerHTML = `
     <div class="full-panel-scene">
       <div class="scene-header">
         <h2>${icon('store', 'lg')} فروشگاه بنگاه‌دار</h2>
         <div class="shop-header-actions">
-          <div class="store-gateway-tabs" role="group" aria-label="انتخاب مارکت پرداخت">
-            <span class="store-gateway-label">درگاه پرداخت:</span>
-            ${storeButtonsHtml}
-          </div>
+          <span class="store-bridge-pill" style="background:${STORE_INFO.bannerBg}; color:${STORE_INFO.accentColor}; border-color:${STORE_INFO.accentColor};">
+            <span class="game-icon" aria-hidden="true">${STORE_INFO.logoSvg}</span> ${escapeHtml(STORE_INFO.badge)}
+          </span>
           <button class="gbtn gbtn-sm gbtn-gold" id="btnBackDeskStore">بازگشت به میز</button>
         </div>
       </div>
@@ -1123,12 +1112,14 @@ export function renderStore(onGoDesk) {
         <div class="store-card store-starter-card ${starterOwned ? 'owned' : ''}">
           <div class="store-starter-head">
             <span class="store-starter-badge">${escapeHtml(starter.badge)}</span>
-            <span class="store-bridge-pill store-${activeStore.id}">
-              ${icon(activeStore.id)} اتصال به ${escapeHtml(activeStore.name)}
+            <span class="store-bridge-pill" style="background:${STORE_INFO.bannerBg};">
+              <span class="game-icon" aria-hidden="true">${STORE_INFO.logoSvg}</span> ${escapeHtml(STORE_INFO.name)}
             </span>
           </div>
           <div class="store-starter-main">
-            <div class="store-starter-icon-box">${icon('star', 'lg')}</div>
+            <div class="store-starter-art-box">
+              <img src="${starter.image}" alt="${escapeHtml(starter.title)}" />
+            </div>
             <div class="store-starter-info">
               <div class="store-starter-title">${escapeHtml(starter.title)}</div>
               <div class="store-starter-sub">${escapeHtml(starter.subtitle)}</div>
@@ -1137,14 +1128,13 @@ export function renderStore(onGoDesk) {
               </div>
             </div>
             <div class="store-starter-cta">
-              ${starter.oldPriceLabel ? `<span class="store-old-price">${escapeHtml(starter.oldPriceLabel)}</span>` : ''}
               <button
                 type="button"
                 class="gbtn ${starterOwned ? 'gbtn-green' : 'gbtn-gold'} store-buy-btn"
                 data-buy-product="${starter.id}"
                 ${starterOwned ? 'disabled' : ''}
               >
-                ${starterOwned ? 'فعال شده روی بنگاه' : `خرید استارترپک • ${escapeHtml(starter.priceLabel)}`}
+                ${starterOwned ? 'فعال شده روی بنگاه' : `دریافت از ${escapeHtml(STORE_INFO.shortName)}`}
               </button>
             </div>
           </div>
@@ -1158,21 +1148,11 @@ export function renderStore(onGoDesk) {
   const backBtn = document.getElementById('btnBackDeskStore');
   if (backBtn) backBtn.onclick = onGoDesk;
 
-  container.querySelectorAll('[data-store]').forEach((btn) => {
-    btn.onclick = () => {
-      AudioFX.playSFX('click');
-      const nextStore = btn.getAttribute('data-store') === 'myket' ? 'myket' : 'bazaar';
-      state.billing.preferredStore = nextStore;
-      saveState();
-      renderStore(onGoDesk);
-    };
-  });
-
   container.querySelectorAll('[data-buy-product]').forEach((btn) => {
     btn.onclick = () => {
       AudioFX.playSFX('click');
       const productId = btn.getAttribute('data-buy-product');
-      openStoreCheckoutModal(productId, activeStoreId);
+      openStoreCheckoutModal(productId);
     };
   });
 }
@@ -1402,7 +1382,7 @@ export function renderNewspaperModal(isMorningStart = false, onClosed = null) {
     </div>
 
     <div class="news-footer-bar">
-      <button class="gbtn gbtn-teal gbtn-sm" id="btnCloseNewspaper" style="min-width:230px; padding:7px 14px; font-size:0.78rem;">
+      <button class="gbtn gbtn-teal gbtn-sm news-close-btn" id="btnCloseNewspaper">
         ${icon('tea')} ${isMorningStart ? 'تا کردن روزنامه و باز کردن مغازه' : 'بستن روزنامه'}
       </button>
     </div>

@@ -17,6 +17,8 @@ import {
   computeDailyRent,
   computeLoanRepay,
   pickNonRepeating,
+  getCustomerSpriteKey,
+  filterNonRepeatingCustomers,
   getSliderRiskMode,
   computeLoanInterest,
   getCityById,
@@ -33,7 +35,10 @@ import {
   applyStorePurchaseToState,
   normalizeLoadedState
 } from './logic.js';
-import { IAP_STORES, STORE_PRODUCTS, getStoreProduct } from './billing.js';
+import { createFreshState, spawnCustomer } from './state.js';
+import { STORE_PRODUCTS, getStoreProduct, isOneTimeProductPurchased } from './billing/products.js';
+import { STORE_INFO as BAZAAR_INFO } from './billing/bazaar.js';
+import { STORE_INFO as MYKET_INFO } from './billing/myket.js';
 import {
   ASSETS,
   CAR_MODELS,
@@ -100,37 +105,62 @@ test('engine test, tea, wash, inspect, rent, and loan discounts respond to all s
   assert.equal(computeLoanRepay(175, 160, { accountant: true }), 160);
 });
 
-test('IAP store supports Bazaar & Myket, one-time starter pack, and cash packages', () => {
-  assert.deepEqual(IAP_STORES.map((s) => s.id), ['bazaar', 'myket']);
-  assert.ok(STORE_PRODUCTS.length >= 4);
+test('Bazaar and Myket billing adapters are strictly isolated, packs have unique art, and zero prices are hardcoded', () => {
+  assert.equal(BAZAAR_INFO.id, 'bazaar');
+  assert.equal(MYKET_INFO.id, 'myket');
+  assert.equal(STORE_PRODUCTS.length, 5);
+
+  const bazaarSrc = fs.readFileSync(path.resolve('src/billing/bazaar.js'), 'utf8').toLowerCase();
+  const myketSrc = fs.readFileSync(path.resolve('src/billing/myket.js'), 'utf8').toLowerCase();
+  const productsSrc = fs.readFileSync(path.resolve('src/billing/products.js'), 'utf8').toLowerCase();
+  assert.equal(/myket|ir\.mservices/.test(bazaarSrc), false, 'Myket leaked into bazaar.js');
+  assert.equal(/bazaar|poolakey|farsitel/.test(myketSrc), false, 'Bazaar leaked into myket.js');
+  assert.equal(/myket|bazaar|poolakey|farsitel|pricelabel|pricetoman/.test(productsSrc), false, 'Store-specific name or price leaked into products.js');
+
+  const publicDir = path.resolve('public');
+  for (const p of STORE_PRODUCTS) {
+    assert.equal('priceLabel' in p, false);
+    assert.equal('priceToman' in p, false);
+    const rel = p.image.replace(/^\.\//, '');
+    assert.equal(fs.existsSync(path.join(publicDir, rel)), true, `Store pack art missing: ${rel}`);
+  }
 
   const starter = getStoreProduct('starter_pack');
+  const proPack = getStoreProduct('dealer_pro_pack');
   const smallCash = getStoreProduct('cash_pack_small');
   assert.ok(starter && starter.oneTime);
+  assert.ok(proPack && proPack.oneTime);
   assert.ok(smallCash && !smallCash.oneTime);
 
   const stateMock = {
     cash: 420,
     reputation: 50,
-    staff: { teaBoy: false },
-    billing: { preferredStore: 'bazaar', starterPackPurchased: false, purchaseHistory: [] }
+    staff: { teaBoy: false, diagScanner: false, expert: false },
+    billing: { starterPackPurchased: false, purchasedOneTime: [], purchaseHistory: [] }
   };
 
-  const firstBuy = applyStorePurchaseToState(stateMock, starter, 'myket', 'ord_1');
+  const firstBuy = applyStorePurchaseToState(stateMock, starter, 'bazaar', 'ord_1');
   assert.equal(firstBuy.ok, true);
   assert.equal(stateMock.cash, 420 + starter.cashReward);
   assert.equal(stateMock.staff.teaBoy, true);
   assert.equal(stateMock.reputation, 60);
   assert.equal(stateMock.billing.starterPackPurchased, true);
-  assert.equal(stateMock.billing.preferredStore, 'myket');
+  assert.equal(isOneTimeProductPurchased(stateMock.billing, starter), true);
+  assert.equal(isOneTimeProductPurchased(stateMock.billing, proPack), false);
 
   const duplicateBuy = applyStorePurchaseToState(stateMock, starter, 'bazaar', 'ord_2');
   assert.equal(duplicateBuy.ok, false);
 
-  const cashBuy = applyStorePurchaseToState(stateMock, smallCash, 'bazaar', 'ord_3');
+  const proBuy = applyStorePurchaseToState(stateMock, proPack, 'myket', 'ord_3');
+  assert.equal(proBuy.ok, true);
+  assert.equal(stateMock.staff.diagScanner, true);
+  assert.equal(stateMock.staff.expert, true);
+  assert.equal(isOneTimeProductPurchased(stateMock.billing, proPack), true);
+
+  const cashBuy = applyStorePurchaseToState(stateMock, smallCash, 'bazaar', 'ord_4');
   assert.equal(cashBuy.ok, true);
-  assert.equal(stateMock.cash, 420 + starter.cashReward + smallCash.cashReward);
-  assert.equal(stateMock.billing.purchaseHistory.length, 2);
+  assert.equal(stateMock.cash, 420 + starter.cashReward + proPack.cashReward + smallCash.cashReward);
+  assert.equal(stateMock.billing.purchaseHistory.length, 3);
 });
 
 test('pickNonRepeating avoids repeating the previous line when alternatives exist', () => {
@@ -139,6 +169,36 @@ test('pickNonRepeating avoids repeating the previous line when alternatives exis
     assert.equal(pickNonRepeating(pool, 'خط یک'), 'خط دو');
   }
   assert.equal(pickNonRepeating(['تنها'], 'تنها'), 'تنها');
+});
+
+test('filterNonRepeatingCustomers prevents the same character from appearing twice in a row', () => {
+  const candidates = [
+    { archetype: { id: 'dealer' }, variant: { fileNamePrefix: 'bushehr/lv1/farhad', id: 'farhad' } },
+    { archetype: { id: 'stylish' }, variant: { fileNamePrefix: 'bushehr/lv1/sara', id: 'sara' } }
+  ];
+  assert.equal(getCustomerSpriteKey(candidates[0].variant), 'bushehr/lv1/farhad');
+  const next = filterNonRepeatingCustomers(candidates, 'bushehr/lv1/farhad');
+  assert.equal(next.length, 1);
+  assert.equal(next[0].variant.id, 'sara');
+  assert.equal(filterNonRepeatingCustomers([candidates[0]], 'bushehr/lv1/farhad').length, 1);
+
+  const diag = STAFF_UPGRADES.find((u) => u.id === 'diagScanner');
+  assert.ok(diag);
+  assert.equal(diag.desc.includes('۰ م'), false);
+
+  for (const lv of [1, 2, 3]) {
+    const s = createFreshState();
+    s.cityId = 'bushehr';
+    s.shopLevel = lv;
+    let prevKey = getCustomerSpriteKey(s.currentCustomer);
+    for (let i = 0; i < 20; i++) {
+      const nextCust = spawnCustomer(s);
+      const nextKey = getCustomerSpriteKey(nextCust);
+      assert.notEqual(nextKey, prevKey, `Lv${lv} repeated character ${nextKey} back-to-back`);
+      s.currentCustomer = nextCust;
+      prevKey = nextKey;
+    }
+  }
 });
 
 test('multi-city progression uses Ashouri for Bushehr Lv3, supports Bushehr -> Shiraz relocation, and locks upcoming cities', () => {
@@ -247,8 +307,16 @@ test('all 10 character archetype flags exist with Bushehri & Shirazi dialogues a
   });
   assert.equal(parseCharacterAssetFilename('invalid_name.png'), null);
   assert.equal(transliteratePersianName('mahsa'), 'مهسا');
+  assert.equal(transliteratePersianName('hojat'), 'حجت');
+  assert.equal(transliteratePersianName('hosein'), 'حسین');
+  assert.equal(transliteratePersianName('kazem'), 'کاظم');
+  assert.equal(transliteratePersianName('niloofar'), 'نیلوفر');
+  assert.equal(transliteratePersianName('ashraf'), 'اشرف');
+  assert.equal(transliteratePersianName('babak'), 'بابک');
+  assert.equal(transliteratePersianName('mitra'), 'میترا');
 
   assert.equal(ASSETS.character('ali', 'happy', 'elder'), './assets/characters/ali_happy_elder.png');
+  assert.equal(ASSETS.character('bushehr/lv1/farhad', 'angry', 'dealer'), './assets/characters/bushehr/lv1/farhad_angry_dealer.png');
   assert.equal(ASSETS.character('elder', 'happy'), './assets/characters/elder_happy.png');
 });
 
@@ -276,6 +344,14 @@ test('every active city and neighborhood defines distinct characters and dialect
       assert.ok(hood.characters?.urgent?.length >= 1);
     }
   }
+
+  const bushehr = getCityById(CITIES, 'bushehr');
+  assert.equal(Object.keys(bushehr.neighborhoods[0].characters).length, 8);
+  assert.equal(Object.keys(bushehr.neighborhoods[1].characters).length, 10);
+  assert.equal(Object.keys(bushehr.neighborhoods[2].characters).length, 10);
+  assert.equal(bushehr.neighborhoods[0].characters.dealer[0].fileNamePrefix, 'bushehr/lv1/farhad');
+  assert.equal(bushehr.neighborhoods[1].characters.ladyvip[0].fileNamePrefix, 'bushehr/lv2/shiva');
+  assert.equal(bushehr.neighborhoods[2].characters.vip[0].fileNamePrefix, 'bushehr/lv3/dariush');
 });
 
 test('slider risk direction matches buyer vs seller negotiation psychology', () => {
@@ -346,7 +422,7 @@ test('all referenced visual, upgrade, city bg, character PNG, car PNG, icon, new
       for (const variants of Object.values(hood.characters || {})) {
         for (const sp of variants) {
           for (const mood of moods) {
-            const charRel = ASSETS.character(sp.id, mood).replace(/^\.\//, '');
+            const charRel = ASSETS.character(sp.fileNamePrefix || sp.id, mood, sp.flag || null).replace(/^\.\//, '');
             assert.equal(fs.existsSync(path.join(publicDir, charRel)), true, `Character PNG missing: ${charRel}`);
           }
         }
@@ -416,8 +492,8 @@ test('normalizeLoadedState migrates legacy save to Bushehr, strips specialOrder 
     accountant: false
   });
   assert.deepEqual(migrated.billing, {
-    preferredStore: 'bazaar',
     starterPackPurchased: false,
+    purchasedOneTime: [],
     purchaseHistory: []
   });
 

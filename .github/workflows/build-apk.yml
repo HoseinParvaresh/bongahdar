@@ -1,4 +1,4 @@
-name: Build Android Debug APK
+name: Build Store APKs (Bazaar & Myket)
 
 on:
   push:
@@ -16,9 +16,13 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build APK (Debug)
+    name: Build APK (${{ matrix.store }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [bazaar, myket]
 
     steps:
       - name: Checkout repository
@@ -43,7 +47,6 @@ jobs:
             echo "sdkmanager not found under $SDK_ROOT"
             exit 1
           fi
-          echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
@@ -56,18 +59,34 @@ jobs:
       - name: Run unit tests
         run: node --test src/logic.test.js
 
-      - name: Build web app
+      - name: Build web app (${{ matrix.store }})
+        env:
+          VITE_STORE_FLAVOR: ${{ matrix.store }}
         run: npm run build
 
-      - name: Generate and sync Android project (Capacitor)
+      - name: Verify strict bundle isolation (${{ matrix.store }})
         run: |
-          if [ ! -d "android" ]; then
-            npx cap add android
+          if [ "${{ matrix.store }}" = "bazaar" ]; then
+            if grep -rniE "myket|ir\.mservices" dist/bundle/ 2>/dev/null; then
+              echo "ERROR: Myket reference leaked into Bazaar bundle!"
+              exit 1
+            fi
+          else
+            if grep -rniE "bazaar|poolakey|farsitel" dist/bundle/ 2>/dev/null; then
+              echo "ERROR: Bazaar reference leaked into Myket bundle!"
+              exit 1
+            fi
           fi
-          npx cap sync android
-          node scripts/configure-android.mjs
+          echo "Web bundle isolation PASSED for ${{ matrix.store }}."
 
-      - name: Build Debug APK with Gradle
+      - name: Generate and sync Android project (${{ matrix.store }})
+        run: |
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+          node scripts/configure-android.mjs --store=${{ matrix.store }}
+
+      - name: Build Debug APK (${{ matrix.store }})
         working-directory: android
         run: |
           chmod +x gradlew
@@ -76,13 +95,13 @@ jobs:
       - name: Prepare APK artifact
         run: |
           mkdir -p dist-apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/bongahdar-debug.apk
-          ls -lh dist-apk/bongahdar-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "dist-apk/bongahdar-${{ matrix.store }}-debug.apk"
+          ls -lh "dist-apk/bongahdar-${{ matrix.store }}-debug.apk"
 
-      - name: Upload APK artifact
+      - name: Upload APK artifact (${{ matrix.store }})
         uses: actions/upload-artifact@v4
         with:
-          name: bongahdar-debug-apk
-          path: dist-apk/bongahdar-debug.apk
+          name: bongahdar-${{ matrix.store }}-apk
+          path: dist-apk/bongahdar-${{ matrix.store }}-debug.apk
           retention-days: 30
           if-no-files-found: error

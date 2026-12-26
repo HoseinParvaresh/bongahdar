@@ -13,7 +13,7 @@ import {
   recordCarInAlbum,
   applyStorePurchaseToState
 } from './logic.js';
-import { getStoreProduct, getStoreInfo, launchStorePurchase } from './billing.js';
+import { STORE_INFO, getStoreProduct, isOneTimeProductPurchased, launchStorePurchase } from './billing/index.js';
 import { AudioFX } from './audio.js';
 import {
   state,
@@ -694,40 +694,38 @@ export function claimAchievement(achId) {
   hooks.renderAll();
 }
 
-export async function purchaseStoreProduct(productId, storeId = state.billing?.preferredStore || 'bazaar') {
+export async function purchaseStoreProduct(productId) {
   const product = getStoreProduct(productId);
-  const store = getStoreInfo(storeId);
   if (!product) {
     hooks.showToast('بسته مورد نظر پیدا نشد!');
     return { ok: false };
   }
-  if (product.oneTime && state.billing?.starterPackPurchased) {
-    hooks.showToast('استارترپک قبلاً برای این بنگاه فعال شده است.');
+  if (isOneTimeProductPurchased(state.billing, product)) {
+    hooks.showToast(`بسته «${product.title}» قبلاً روی این بنگاه فعال شده است.`);
     return { ok: false };
   }
 
-  const billingRes = await launchStorePurchase(store.id, product.id);
+  const billingRes = await launchStorePurchase(product.id);
   if (!billingRes.ok) {
-    hooks.showToast(billingRes.reason || `پرداخت از طریق ${store.name} انجام نشد.`);
+    hooks.showToast(billingRes.reason || `پرداخت از طریق ${STORE_INFO.name} انجام نشد.`);
     return billingRes;
   }
 
   const prevCash = state.cash;
-  const applied = applyStorePurchaseToState(state, product, store.id, billingRes.orderId);
+  const applied = applyStorePurchaseToState(state, product, STORE_INFO.id, billingRes.orderId);
   if (!applied.ok) {
     hooks.showToast(applied.reason || 'خطا در اعمال بسته خریداری‌شده');
     return applied;
   }
 
-  // Revert direct cash addition and play animated cash delta via hooks.changeCash
   state.cash = prevCash;
   hooks.changeCash(applied.cashAdded);
   AudioFX.playSFX('cash');
   hooks.spawnSparkles();
 
-  const msg = product.id === 'starter_pack'
-    ? `استارترپک از ${store.name} فعال شد! +${faMillion(applied.cashAdded)} و پاداش‌های ویژه دریافت شد!`
-    : `خرید از ${store.name} با موفقیت انجام شد! +${faMillion(applied.cashAdded)}`;
+  const msg = product.oneTime
+    ? `بسته «${product.title}» از ${STORE_INFO.name} فعال شد! +${faMillion(applied.cashAdded)} و پاداش‌های ویژه دریافت شد!`
+    : `خرید از ${STORE_INFO.name} با موفقیت انجام شد! +${faMillion(applied.cashAdded)}`;
   hooks.showToast(msg);
 
   saveState();

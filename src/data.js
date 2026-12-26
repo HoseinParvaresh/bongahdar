@@ -17,7 +17,7 @@ export const ASSETS = {
   background: (level) => `./assets/backgrounds/bg_shop_lv${level}.jpg`,
   icon: (name) => `./assets/icons/${name}.png`,
   news: (id) => `./assets/news/${id === 'used_boom' ? 'dollar_up' : id}.jpg`,
-  bgm: './assets/audio/bgm/Bazaar%20Countertop%20Groove.mp3',
+  bgm: './assets/audio/bgm/bongah_countertop_groove.mp3',
   sfx: (name) => `./assets/audio/sfx/${name}.mp3`
 };
 
@@ -82,8 +82,8 @@ export const CITIES = [
     rentBonus: 0,
     minCarTier: 1,
     // پس از تولید عکس المان‌های هر شهر، آدرس cardImage را به ./assets/cities/bushehr.jpg تغییر دهید
-    previewImage: './assets/backgrounds/bg_shop_lv1.jpg',
-    cardImage: './assets/backgrounds/bg_shop_lv1.jpg',
+    previewImage: './assets/backgrounds/bushehr_lv1.jpg',
+    cardImage: './assets/backgrounds/bushehr_lv1.jpg',
     landmarks: 'ساحل خلیج فارس • عمارت‌های بافت قدیم • نخلستان و لنج‌های بندری',
     themeGradient: 'linear-gradient(135deg, #0c4a6e 0%, #0f766e 52%, #d97706 100%)',
     summary: 'شروع کسب‌وکار کنار ساحل؛ مشتریان صمیمی جنوبی و بازار خودروهای اقتصادی تا شاسی‌بلند.',
@@ -94,33 +94,42 @@ export const CITIES = [
         tierTitle: 'بنگاه بهمنی',
         cost: 0,
         extraRent: 0,
-        bg: './assets/backgrounds/bg_shop_lv1.jpg',
-        previewImage: './assets/backgrounds/bg_shop_lv1.jpg',
+        bg: './assets/backgrounds/bushehr_lv1.jpg',
+        previewImage: './assets/backgrounds/bushehr_lv1.jpg',
         desc: 'شروع کار در محله بهمنی بوشهر؛ ماشین‌های اقتصادی تا پژو ۴۰۵.',
-        // کاراکترهای اختصاصی بوشهر — محله بهمنی
+        // کاراکترهای اختصاصی بوشهر — محله بهمنی (۸ کاراکتر کامل سطح ۱)
         characters: {
-          elder: [{ id: 'elder', gender: 'male', title: 'ناخدای بازنشسته', names: ['ناخدا کریم', 'عمو حیدر', 'حاج خلیل'] }],
-          dealer: [{ id: 'dealer', gender: 'male', title: 'دلال بندر', names: ['کاکا فرهاد', 'جاسم سوییچ', 'ممد رینگ'] }],
-          youth: [{ id: 'youth', gender: 'male', title: 'جوون بوشهری', names: ['سعید بندری', 'میلاد', 'عرفان'] }],
-          urgent: [{ id: 'urgent', gender: 'male', title: 'فروشنده لنگِ پول', names: ['آقا جابر', 'حسین لنج‌دار', 'رضا آقا'] }]
+          elder: [{ id: 'hosein', fileNamePrefix: 'bushehr/lv1/hosein', flag: 'elder', persianName: 'حسین', gender: 'male', title: 'ناخدای بازنشسته' }],
+          dealer: [{ id: 'farhad', fileNamePrefix: 'bushehr/lv1/farhad', flag: 'dealer', persianName: 'فرهاد', gender: 'male', title: 'دلال بندر' }],
+          youth: [{ id: 'hojat', fileNamePrefix: 'bushehr/lv1/hojat', flag: 'youth', persianName: 'حجت', gender: 'male', title: 'جوون بوشهری' }],
+          driver: [{ id: 'majid', fileNamePrefix: 'bushehr/lv1/majid', flag: 'driver', persianName: 'مجید', gender: 'male', title: 'راننده خط' }],
+          urgent: [{ id: 'saeed', fileNamePrefix: 'bushehr/lv1/saeed', flag: 'urgent', persianName: 'سعید', gender: 'male', title: 'فروشنده پول‌لازم' }],
+          lady: [{ id: 'maryam', fileNamePrefix: 'bushehr/lv1/maryam', flag: 'lady', persianName: 'مریم', gender: 'female', title: 'خانم کارمند' }],
+          stylish: [{ id: 'sara', fileNamePrefix: 'bushehr/lv1/sara', flag: 'stylish', persianName: 'سارا', gender: 'female', title: 'خانم خوش‌پوش' }],
+          auntie: [{ id: 'mahin', fileNamePrefix: 'bushehr/lv1/mahin', flag: 'auntie', persianName: 'مهین', gender: 'female', title: 'خاله‌خانم' }]
         }
       },
       {
         level: 2,
-        name: 'صلح‌آباد',
-        tierTitle: 'نمایشگاه صلح‌آباد',
+        name: 'باغ زهرا',
+        tierTitle: 'نمایشگاه باغ زهرا',
         cost: 350,
         extraRent: 10,
-        bg: './assets/backgrounds/bg_shop_lv2.jpg',
-        previewImage: './assets/backgrounds/bg_shop_lv2.jpg',
-        desc: 'انتقال به صلح‌آباد با نمایشگاه مدرن‌تر؛ باز شدن ۲۰۶، دنا پلاس و مشتری‌های جدید!',
-        // کاراکترهای اختصاصی بوشهر — محله صلح‌آباد
+        bg: './assets/backgrounds/bushehr_lv2.jpg',
+        previewImage: './assets/backgrounds/bushehr_lv2.jpg',
+        desc: 'انتقال به باغ زهرا با نمایشگاه مدرن‌تر؛ باز شدن ۲۰۶، دنا پلاس و مشتری‌های جدید!',
+        // کاراکترهای اختصاصی بوشهر — محله باغ زهرا (۱۰ کاراکتر کامل سطح ۲)
         characters: {
-          elder: [{ id: 'elder', gender: 'male', title: 'کاسب قدیمی', names: ['حاج عباس', 'آقای دشتی', 'عمو صمد'] }],
-          dealer: [{ id: 'dealer', gender: 'male', title: 'دلال کهنه‌کار', names: ['ناصر بندر', 'کامران تیزی', 'داش مجید'] }],
-          youth: [{ id: 'youth', gender: 'male', title: 'جوون خوش‌تیپ', names: ['ساسان', 'آرمان', 'پویا'] }],
-          urgent: [{ id: 'urgent', gender: 'male', title: 'فروشنده عجول', names: ['آقای تنگستانی', 'حمید آقا', 'مهدی'] }],
-          vip: [{ id: 'vip', gender: 'male', title: 'تاجر بندر', names: ['مهندس خلیلی', 'حاج منصور'] }]
+          elder: [{ id: 'ghasem', fileNamePrefix: 'bushehr/lv2/ghasem', flag: 'elder', persianName: 'قاسم', gender: 'male', title: 'کاسب قدیمی' }],
+          dealer: [{ id: 'kazem', fileNamePrefix: 'bushehr/lv2/kazem', flag: 'dealer', persianName: 'کاظم', gender: 'male', title: 'دلال کهنه‌کار' }],
+          youth: [{ id: 'parsa', fileNamePrefix: 'bushehr/lv2/parsa', flag: 'youth', persianName: 'پارسا', gender: 'male', title: 'جوون خوش‌تیپ' }],
+          driver: [{ id: 'naser', fileNamePrefix: 'bushehr/lv2/naser', flag: 'driver', persianName: 'ناصر', gender: 'male', title: 'راننده باتجربه' }],
+          urgent: [{ id: 'leila', fileNamePrefix: 'bushehr/lv2/leila', flag: 'urgent', persianName: 'لیلا', gender: 'female', title: 'فروشنده عجول' }],
+          lady: [{ id: 'zahra', fileNamePrefix: 'bushehr/lv2/zahra', flag: 'lady', persianName: 'زهرا', gender: 'female', title: 'خانم کارمند' }],
+          stylish: [{ id: 'niloofar', fileNamePrefix: 'bushehr/lv2/niloofar', flag: 'stylish', persianName: 'نیلوفر', gender: 'female', title: 'خانم شیک‌پوش' }],
+          auntie: [{ id: 'parvin', fileNamePrefix: 'bushehr/lv2/parvin', flag: 'auntie', persianName: 'پروین', gender: 'female', title: 'خاله‌خانم' }],
+          vip: [{ id: 'behzad', fileNamePrefix: 'bushehr/lv2/behzad', flag: 'vip', persianName: 'بهزاد', gender: 'male', title: 'تاجر بندر' }],
+          ladyvip: [{ id: 'shiva', fileNamePrefix: 'bushehr/lv2/shiva', flag: 'ladyvip', persianName: 'شیوا', gender: 'female', title: 'بانوی VIP' }]
         }
       },
       {
@@ -132,13 +141,18 @@ export const CITIES = [
         bg: './assets/backgrounds/bg_shop_lv3.jpg',
         previewImage: './assets/backgrounds/bg_shop_lv3.jpg',
         desc: 'بهترین نمایشگاه بوشهر در عاشوری؛ باز شدن تیگو، سانتافه و مجوز انتقال به شیراز!',
-        // کاراکترهای اختصاصی بوشهر — عاشوری
+        // کاراکترهای اختصاصی بوشهر — عاشوری (۹ کاراکتر اختصاصی + استفاده موقت از قاسم برای تیپ elder)
         characters: {
-          elder: [{ id: 'elder', gender: 'male', title: 'پیرمرد سرشناس', names: ['حاج مرتضی', 'آقای لیراوی', 'دکتر باقری'] }],
-          dealer: [{ id: 'dealer', gender: 'male', title: 'دلال کلان‌کار', names: ['شهرام گمرک', 'سیامک بندر', 'اکبر توربو'] }],
-          youth: [{ id: 'youth', gender: 'male', title: 'جوون ماشین‌باز', names: ['کیارش', 'سپهر', 'رامتین'] }],
-          urgent: [{ id: 'urgent', gender: 'male', title: 'فروشنده فوری', names: ['آقای جمالی', 'مسعود آقا'] }],
-          vip: [{ id: 'vip', gender: 'male', title: 'خریدار VIP جنوب', names: ['دکتر دریایی', 'مهندس پارسا', 'جناب حیدری'] }]
+          elder: [{ id: 'ghasem', fileNamePrefix: 'bushehr/lv2/ghasem', flag: 'elder', persianName: 'قاسم', gender: 'male', title: 'پیرمرد سرشناس' }],
+          dealer: [{ id: 'kamran', fileNamePrefix: 'bushehr/lv3/kamran', flag: 'dealer', persianName: 'کامران', gender: 'male', title: 'دلال کلان‌کار' }],
+          youth: [{ id: 'kian', fileNamePrefix: 'bushehr/lv3/kian', flag: 'youth', persianName: 'کیان', gender: 'male', title: 'جوون ماشین‌باز' }],
+          driver: [{ id: 'reza', fileNamePrefix: 'bushehr/lv3/reza', flag: 'driver', persianName: 'رضا', gender: 'male', title: 'راننده VIP' }],
+          urgent: [{ id: 'babak', fileNamePrefix: 'bushehr/lv3/babak', flag: 'urgent', persianName: 'بابک', gender: 'male', title: 'فروشنده فوری' }],
+          lady: [{ id: 'simin', fileNamePrefix: 'bushehr/lv3/simin', flag: 'lady', persianName: 'سیمین', gender: 'female', title: 'بانوی کارمند' }],
+          stylish: [{ id: 'tara', fileNamePrefix: 'bushehr/lv3/tara', flag: 'stylish', persianName: 'تارا', gender: 'female', title: 'خانم شیک‌پوش' }],
+          auntie: [{ id: 'ashraf', fileNamePrefix: 'bushehr/lv3/ashraf', flag: 'auntie', persianName: 'اشرف', gender: 'female', title: 'خاله‌خانم' }],
+          vip: [{ id: 'dariush', fileNamePrefix: 'bushehr/lv3/dariush', flag: 'vip', persianName: 'داریوش', gender: 'male', title: 'خریدار VIP جنوب' }],
+          ladyvip: [{ id: 'mitra', fileNamePrefix: 'bushehr/lv3/mitra', flag: 'ladyvip', persianName: 'میترا', gender: 'female', title: 'بانوی VIP جنوب' }]
         }
       }
     ]
@@ -304,7 +318,7 @@ export const STAFF_UPGRADES = [
     name: 'دستگاه دیاگ و ضخامت‌سنج',
     cost: 340,
     image: './assets/icons/key.png',
-    desc: 'تست استارت رایگان (۰ م) و مچ‌گیری قوی‌تر با کاهش بیشتر قیمت دلال‌ها (+۳ اعتبار)!'
+    desc: 'تست استارت رایگان و مچ‌گیری قوی‌تر با کاهش بیشتر قیمت دلال‌ها (+۳ اعتبار)!'
   },
   {
     id: 'advertiser',

@@ -6,7 +6,7 @@ const INK = '#2b211a';
 const PNG_ICONS = new Set([
   'cash', 'star', 'shop', 'garage', 'news', 'settings',
   'key', 'inspect', 'tea', 'wash', 'repair', 'deal',
-  'confront', 'shutter', 'desk'
+  'confront', 'shutter', 'desk', 'trophy', 'store'
 ]);
 
 // آیکون‌های کمکی بسیار ساده که نیاز به فایل جدا ندارند
@@ -23,9 +23,7 @@ const SVG_FALLBACKS = {
   sound_off: `<svg viewBox="0 0 32 32"><path d="M5 12 H11 L19 6 V26 L11 20 H5 Z" fill="#cbd5e1" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><line x1="22" y1="12" x2="29" y2="20" stroke="#dc2626" stroke-width="2.8" stroke-linecap="round"/><line x1="29" y1="12" x2="22" y2="20" stroke="#dc2626" stroke-width="2.8" stroke-linecap="round"/></svg>`,
   close: `<svg viewBox="0 0 32 32"><line x1="8" y1="8" x2="24" y2="24" stroke="${INK}" stroke-width="3.5" stroke-linecap="round"/><line x1="24" y1="8" x2="8" y2="24" stroke="${INK}" stroke-width="3.5" stroke-linecap="round"/></svg>`,
   plus: `<svg viewBox="0 0 32 32"><line x1="16" y1="7" x2="16" y2="25" stroke="${INK}" stroke-width="4" stroke-linecap="round"/><line x1="7" y1="16" x2="25" y2="16" stroke="${INK}" stroke-width="4" stroke-linecap="round"/></svg>`,
-  store: `<svg viewBox="0 0 32 32"><path d="M5 11 L8 5 H24 L27 11 Z" fill="#f59e0b" stroke="${INK}" stroke-width="2.1" stroke-linejoin="round"/><rect x="6" y="11" width="20" height="16" rx="2" fill="#fef3c7" stroke="${INK}" stroke-width="2.2"/><rect x="10" y="16" width="12" height="7" rx="1.5" fill="#14b8a6" stroke="${INK}" stroke-width="1.8"/><path d="M12 11 C12 13.8 10 14.5 8.5 14.5 C7 14.5 5 13.5 5 11" fill="#fde68a" stroke="${INK}" stroke-width="1.6"/><path d="M19.5 11 C19.5 13.8 17.5 14.5 16 14.5 C14.5 14.5 12.5 13.5 12.5 11" fill="#fbbf24" stroke="${INK}" stroke-width="1.6"/><path d="M27 11 C27 13.8 25 14.5 23.5 14.5 C22 14.5 20 13.5 20 11" fill="#fde68a" stroke="${INK}" stroke-width="1.6"/></svg>`,
-  bazaar: `<svg viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="24" rx="7" fill="#16a34a" stroke="${INK}" stroke-width="2.2"/><path d="M11 12 H21 L22 22 H10 Z" fill="#ffffff" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.5 12 V10 A2.5 2.5 0 0 1 18.5 10 V12" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/></svg>`,
-  myket: `<svg viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="24" rx="7" fill="#0284c7" stroke="${INK}" stroke-width="2.2"/><path d="M9 21 V11 L16 17 L23 11 V21" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+  store: `<svg viewBox="0 0 32 32"><path d="M5 11 L8 5 H24 L27 11 Z" fill="#f59e0b" stroke="${INK}" stroke-width="2.1" stroke-linejoin="round"/><rect x="6" y="11" width="20" height="16" rx="2" fill="#fef3c7" stroke="${INK}" stroke-width="2.2"/><rect x="10" y="16" width="12" height="7" rx="1.5" fill="#14b8a6" stroke="${INK}" stroke-width="1.8"/><path d="M12 11 C12 13.8 10 14.5 8.5 14.5 C7 14.5 5 13.5 5 11" fill="#fde68a" stroke="${INK}" stroke-width="1.6"/><path d="M19.5 11 C19.5 13.8 17.5 14.5 16 14.5 C14.5 14.5 12.5 13.5 12.5 11" fill="#fbbf24" stroke="${INK}" stroke-width="1.6"/><path d="M27 11 C27 13.8 25 14.5 23.5 14.5 C22 14.5 20 13.5 20 11" fill="#fde68a" stroke="${INK}" stroke-width="1.6"/></svg>`
 };
 
 export function icon(name, cls = '') {

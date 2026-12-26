@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
+    "build:bazaar": "VITE_STORE_FLAVOR=bazaar vite build",
+    "build:myket": "VITE_STORE_FLAVOR=myket vite build",
     "preview": "vite preview"
   },
   "dependencies": {

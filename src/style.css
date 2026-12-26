@@ -241,6 +241,16 @@ body {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
+.hud-rep-badge {
+  padding: 3px 9px;
+  gap: 5px;
+  line-height: 1;
+}
+.hud-rep-badge .game-icon {
+  width: 20px;
+  height: 20px;
+}
+
 .cash-pill {
   position: relative;
   background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
@@ -552,8 +562,8 @@ body {
 }
 
 .char-zone {
-  width: 28%;
-  max-width: 215px;
+  width: 30%;
+  max-width: 245px;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -631,7 +641,8 @@ body {
 
 .char-nameplate {
   width: 100%;
-  max-width: 215px;
+  min-width: 100%;
+  max-width: 245px;
   background: rgba(42, 28, 20, 0.92);
   color: var(--paper);
   border: 2px solid var(--ink);
@@ -647,9 +658,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: nowrap;
   gap: 5px;
   font-size: 0.7rem;
   font-weight: 900;
+}
+
+.nameplate-top > span:first-child {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .arch-pill {
@@ -659,6 +676,9 @@ body {
   background: rgba(253, 246, 231, 0.16);
   color: #fde68a;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .arch-pill.vip {
   background: var(--purple);
@@ -1079,6 +1099,14 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   gap: 5px;
 }
 
+.console-actions #btnSubmitOffer {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
 .console-row-2 {
   display: grid;
   grid-template-columns: 1.48fr 1fr;
@@ -1086,6 +1114,11 @@ input[type="range"].gradient-slider::-moz-range-thumb {
 }
 .console-row-2 .gbtn {
   white-space: nowrap;
+  height: 31px;
+  min-height: 31px;
+  padding: 0 8px;
+  line-height: 1;
+  box-sizing: border-box;
 }
 
 /* دکمه‌های سه‌بعدی بازی */
@@ -1906,7 +1939,7 @@ input[type="range"].gradient-slider::-moz-range-thumb {
 .store-scene-wrap {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 8px;
   flex: 1;
 }
 
@@ -1915,10 +1948,10 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   border: 2.5px solid var(--ink);
   border-radius: 16px;
   box-shadow: 0 4px 0 var(--ink);
-  padding: 12px 14px;
+  padding: 9px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .store-starter-card {
@@ -1964,17 +1997,24 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   align-items: center;
   gap: 12px;
 }
-.store-starter-icon-box {
-  width: 62px;
-  height: 62px;
+.store-starter-art-box {
+  width: 80px;
+  height: 80px;
   flex-shrink: 0;
-  border-radius: 15px;
+  border-radius: 16px;
   border: 2.5px solid var(--ink);
-  background: linear-gradient(180deg, #fef08a 0%, #f59e0b 100%);
+  background: radial-gradient(circle at 50% 45%, #fef9c3 0%, #fde68a 58%, #f59e0b 100%);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 4px;
   box-shadow: 0 3px 0 rgba(43, 33, 26, 0.45);
+}
+.store-starter-art-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.25));
 }
 .store-starter-info {
   flex: 1;
@@ -2000,7 +2040,7 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   margin-top: 2px;
 }
 .store-perk-chip {
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.9);
   border: 1.5px solid var(--ink);
   border-radius: 8px;
   padding: 2px 8px;
@@ -2015,23 +2055,31 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   gap: 4px;
   flex-shrink: 0;
 }
-.store-old-price {
-  font-size: 0.7rem;
-  font-weight: 800;
-  color: var(--red);
-  text-decoration: line-through;
-}
 
 .store-packs-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+}
+@media (max-width: 1080px) {
+  .store-packs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .store-pack-card {
   align-items: center;
   text-align: center;
   position: relative;
-  padding-top: 14px;
+  padding: 9px 8px 8px;
+  gap: 4px;
+}
+.store-pack-card.is-bundle {
+  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: var(--gold);
+}
+.store-pack-card.owned {
+  background: var(--green-bg);
+  border-color: var(--green);
 }
 .store-pack-badge {
   background: var(--teal-soft);
@@ -2039,40 +2087,68 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   border: 1.5px solid var(--ink);
   border-radius: 999px;
   padding: 2px 9px;
-  font-size: 0.63rem;
+  font-size: 0.62rem;
   font-weight: 900;
 }
-.store-pack-icon {
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  border: 2px solid var(--ink);
-  background: linear-gradient(180deg, #dcfce7 0%, #86efac 100%);
+.store-pack-badge.bundle-badge {
+  background: #fde047;
+  color: var(--ink);
+}
+.store-pack-art {
+  width: 84px;
+  height: 84px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-top: 2px;
+  margin-top: 1px;
+}
+.store-pack-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.22));
+  transition: transform 0.18s ease;
+}
+.store-pack-card:hover .store-pack-art img {
+  transform: translateY(-2px) scale(1.04);
 }
 .store-pack-title {
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   font-weight: 900;
   color: var(--wood-dark);
 }
 .store-pack-reward {
-  font-size: 1.04rem;
+  font-size: 1rem;
   font-weight: 900;
   color: var(--green);
 }
 .store-pack-sub {
-  font-size: 0.69rem;
+  font-size: 0.68rem;
   font-weight: 700;
   color: var(--ink-muted);
   line-height: 1.45;
   flex: 1;
 }
+.store-pack-mini-perks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+.store-mini-chip {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid var(--ink);
+  border-radius: 7px;
+  padding: 1px 6px;
+  font-size: 0.59rem;
+  font-weight: 800;
+  color: var(--wood-dark);
+}
 .store-buy-btn {
   width: 100%;
   margin-top: auto;
+  padding: 7px 10px;
+  font-size: 0.78rem;
 }
 
 /* مودال تایید پرداخت درون‌برنامه‌ای */
@@ -2088,9 +2164,6 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   border-radius: 12px;
   border: 2px solid var(--ink);
   background: #ecfdf5;
-}
-.checkout-store-banner.store-myket {
-  background: #eff6ff;
 }
 .checkout-store-title {
   font-size: 0.84rem;
@@ -2113,6 +2186,29 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   border: 2px solid var(--ink);
   border-radius: 12px;
   padding: 10px 12px;
+}
+.checkout-product-with-art {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.checkout-product-art {
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.checkout-product-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.22));
+}
+.checkout-product-meta {
+  flex: 1;
+  min-width: 0;
 }
 .checkout-product-title {
   font-size: 0.92rem;
@@ -2203,8 +2299,20 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   flex-direction: column;
   gap: 2px;
 }
+.upgrades-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
 .upgrade-cta {
   flex-shrink: 0;
+}
+.upgrade-cta .gbtn {
+  white-space: nowrap;
+  padding: 6px 12px;
+  font-size: 0.72rem;
+  min-height: 32px;
 }
 .city-transfer-card {
   background: linear-gradient(90deg, #ecfdf5 0%, #f0fdfa 100%);
@@ -2721,6 +2829,11 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   padding-top: 3px;
   border-top: 1px solid rgba(36, 26, 19, 0.25);
 }
+.news-close-btn {
+  min-width: 230px;
+  padding: 7px 14px;
+  font-size: 0.78rem;
+}
 
 .modal-paper {
   width: 100%;
@@ -2834,22 +2947,23 @@ input[type="range"].gradient-slider::-moz-range-thumb {
 
 .toast {
   position: absolute;
-  bottom: 12px;
+  bottom: 10px;
   left: 50%;
-  transform: translateX(-50%) translateY(18px);
+  transform: translateX(-50%) translateY(14px);
   background: var(--wood-dark);
   color: var(--paper);
-  border: 2.5px solid var(--gold);
+  border: 2px solid var(--gold);
   border-radius: 999px;
-  padding: 6px 16px;
-  font-size: 0.75rem;
+  padding: 4px 12px;
+  font-size: 0.67rem;
   font-weight: 800;
+  line-height: 1.3;
   opacity: 0;
   pointer-events: none;
   transition: all 0.22s ease;
   z-index: 95;
   white-space: nowrap;
-  max-width: 90%;
+  max-width: 88%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -2988,7 +3102,7 @@ input[type="range"].gradient-slider::-moz-range-thumb {
    ========================================================================= */
 @media (max-width: 920px), (max-height: 500px) {
   .game-hud {
-    height: 44px;
+    height: 46px;
     padding: 0 max(7px, env(safe-area-inset-right)) 0 max(7px, env(safe-area-inset-left));
     gap: 4px;
   }
@@ -2996,47 +3110,62 @@ input[type="range"].gradient-slider::-moz-range-thumb {
     gap: 4px;
   }
   .shop-sign-pill {
+    height: 32px;
     font-size: 0.64rem;
-    padding: 2px 6px;
+    padding: 0 7px;
     max-width: 146px;
     border-radius: 9px;
+    box-sizing: border-box;
   }
   .hud-city-tag {
     font-size: 0.54rem;
     padding: 1px 4px;
   }
   .cash-pill {
+    height: 32px;
     font-size: 0.69rem;
-    padding: 2px 7px;
+    padding: 0 7px;
     border-radius: 9px;
+    box-sizing: border-box;
   }
   .hud-badge {
+    height: 32px;
     font-size: 0.61rem;
-    padding: 2px 5px;
+    padding: 0 6px;
     border-radius: 9px;
+    box-sizing: border-box;
   }
   .hud-nav-btn {
-    font-size: 0.61rem;
-    padding: 3px 5px;
+    font-size: 0.62rem;
+    padding: 0 6px;
+    height: 32px;
+    min-height: 32px;
     border-radius: 9px;
-    gap: 3px;
+    gap: 4px;
+    box-sizing: border-box;
+  }
+  .hud-nav-btn .game-icon {
+    width: 18px;
+    height: 18px;
   }
   .hud-nav-btn.icon-only {
-    padding: 3px 5px;
+    min-width: 32px;
+    height: 32px;
+    padding: 0 6px;
   }
   .hud-count-dot,
   .hud-alert-dot {
-    top: -8px;
-    left: -6px;
-    font-size: 0.53rem;
+    top: -7px;
+    left: -5px;
+    font-size: 0.52rem;
     height: 15px;
     min-width: 16px;
   }
 
   .desk-scene {
-    --console-w: clamp(214px, 26.5vw, 248px);
-    --console-left: max(7px, env(safe-area-inset-left));
-    --console-reserve: calc(var(--console-w) + var(--console-left) + 8px);
+    --console-w: clamp(184px, 23.5vw, 224px);
+    --console-left: max(6px, env(safe-area-inset-left));
+    --console-reserve: calc(var(--console-w) + var(--console-left) + 6px);
   }
   .showroom-floor {
     padding: 5px max(8px, env(safe-area-inset-right)) 6px 8px;
@@ -3055,8 +3184,8 @@ input[type="range"].gradient-slider::-moz-range-thumb {
     padding-bottom: 3px;
   }
   .char-zone {
-    width: 27%;
-    max-width: 175px;
+    width: 31%;
+    max-width: 205px;
   }
   .speech-bubble {
     font-size: 0.62rem;
@@ -3077,6 +3206,11 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   .arch-pill {
     font-size: 0.54rem;
     padding: 1px 4px;
+  }
+  .trait-chip {
+    font-size: 0.49rem;
+    padding: 0.5px 4px;
+    line-height: 1.25;
   }
   .patience-row {
     font-size: 0.56rem;
@@ -3100,37 +3234,53 @@ input[type="range"].gradient-slider::-moz-range-thumb {
     padding: 2px 5px;
   }
   .bargain-console {
-    padding: 4px;
-    border-radius: 13px;
+    padding: 3px;
+    border-width: 2px;
+    border-radius: 12px;
+    top: auto;
+    bottom: 8px;
+    transform: none;
   }
   .clipboard-sheet {
     padding: 5px 6px;
-    gap: 4px;
+    gap: 3px;
+    border-radius: 9px;
   }
   .offer-banner {
-    padding: 3px 6px;
+    padding: 3px 5px;
+    border-radius: 7px;
+    line-height: 1.25;
+  }
+  .my-offer-box {
+    gap: 1px;
+    line-height: 1.2;
   }
   .offer-label,
   .my-offer-caption {
-    font-size: 0.58rem;
+    font-size: 0.54rem;
   }
   .offer-amount,
   .my-offer-num {
-    font-size: 0.88rem;
+    font-size: 0.82rem;
+  }
+  .gradient-slider-wrap {
+    gap: 2px;
+    padding: 1px 0;
   }
   input[type="range"].gradient-slider {
-    height: 12px;
+    height: 10px;
+    border-width: 2px;
   }
   input[type="range"].gradient-slider::-webkit-slider-thumb {
-    width: 21px;
-    height: 21px;
+    width: 18px;
+    height: 18px;
   }
   input[type="range"].gradient-slider::-moz-range-thumb {
-    width: 21px;
-    height: 21px;
+    width: 18px;
+    height: 18px;
   }
   .slider-bounds {
-    font-size: 0.56rem;
+    font-size: 0.52rem;
   }
   .gbtn {
     padding: 5px 7px;
@@ -3140,6 +3290,79 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   .gbtn-sm {
     padding: 4px 6px;
     font-size: 0.62rem;
+  }
+  .console-actions {
+    gap: 4px;
+  }
+  .console-row-2 {
+    gap: 4px;
+  }
+  .console-actions #btnSubmitOffer {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 9px;
+    font-size: 0.72rem;
+  }
+  .console-row-2 .gbtn {
+    height: 31px;
+    min-height: 31px;
+    padding: 0 7px;
+    font-size: 0.66rem;
+  }
+  .toast {
+    bottom: 8px;
+    padding: 3px 10px;
+    font-size: 0.61rem;
+    border-width: 1.5px;
+  }
+  .garage-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .garage-thumb {
+    width: 104px;
+    height: 66px;
+  }
+  .shop-columns {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .upgrades-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .upgrade-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "thumb body"
+      "cta cta";
+    align-items: center;
+    gap: 7px 9px;
+    padding: 8px 9px;
+  }
+  .upgrade-item .upgrade-thumb {
+    grid-area: thumb;
+  }
+  .upgrade-item .upgrade-body {
+    grid-area: body;
+  }
+  .upgrade-item .upgrade-cta {
+    grid-area: cta;
+    width: 100%;
+    display: flex;
+  }
+  .upgrade-item .upgrade-cta .gbtn {
+    width: 100%;
+    min-height: 36px;
+    padding: 7px 12px;
+    font-size: 0.74rem;
+  }
+  .upgrade-item .upgrade-cta .status-badge {
+    width: 100%;
+    justify-content: center;
+    padding: 6px 10px;
+    font-size: 0.68rem;
   }
 
   /* پارکینگ و ارتقا در گوشی افقی */
@@ -3272,27 +3495,137 @@ input[type="range"].gradient-slider::-moz-range-thumb {
     font-size: 0.72rem;
   }
   .newspaper-sheet {
-    padding: 7px 10px;
-    gap: 5px;
-    max-height: 96%;
+    max-width: 98%;
+    padding: 6px 10px;
+    gap: 4px;
+    max-height: 97%;
+    overflow: hidden;
+  }
+  .news-top-bar {
+    font-size: 0.56rem;
+    padding-bottom: 2px;
   }
   .news-masthead {
-    grid-template-columns: 90px 1fr 90px;
+    grid-template-columns: 84px 1fr 84px;
     gap: 6px;
-    padding: 3px 0 4px;
+    padding: 2px 0 3px;
+    border-bottom-width: 3px;
+  }
+  .news-ear {
+    padding: 2px 4px;
+    font-size: 0.55rem;
+  }
+  .news-ear strong {
+    font-size: 0.58rem;
+    padding-bottom: 1px;
   }
   .news-title-main {
-    font-size: 1.18rem;
+    font-size: 1.04rem;
+  }
+  .news-tagline {
+    font-size: 0.53rem;
+    margin-top: 1px;
+  }
+  .news-ticker-bar {
+    padding: 2px 6px;
+    font-size: 0.58rem;
+  }
+  .news-edition-tag {
+    font-size: 0.55rem;
+    padding: 1px 5px;
+  }
+  .news-body-grid {
+    grid-template-columns: 1.62fr 1fr;
+    gap: 8px;
+    min-height: 0;
+  }
+  .news-main-col {
+    padding-left: 8px;
+    gap: 4px;
   }
   .news-headline {
-    font-size: 0.92rem;
+    font-size: 0.8rem;
+    line-height: 1.28;
+    padding-bottom: 3px;
+  }
+  .news-lead-split {
+    grid-template-columns: 0.88fr 1.22fr;
+    gap: 7px;
+  }
+  .news-photo-frame {
+    padding: 3px;
+    gap: 2px;
   }
   .news-photo-frame img {
-    height: 96px;
+    height: 82px;
+  }
+  .news-photo-frame figcaption {
+    font-size: 0.52rem;
+    line-height: 1.28;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .news-story-col {
+    gap: 4px;
   }
   .news-article {
-    font-size: 0.65rem;
-    line-height: 1.5;
+    font-size: 0.58rem;
+    line-height: 1.42;
+    display: -webkit-box;
+    -webkit-line-clamp: 5;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .news-effect-stamp {
+    padding: 3px 6px;
+    font-size: 0.58rem;
+    line-height: 1.32;
+  }
+  .news-side-col {
+    gap: 4px;
+  }
+  .market-board-title {
+    font-size: 0.58rem;
+    padding: 2px 6px;
+  }
+  .market-row {
+    font-size: 0.57rem;
+    padding: 2px 6px;
+  }
+  .news-rumor-box {
+    padding: 3px 5px;
+    font-size: 0.55rem;
+    line-height: 1.35;
+  }
+  .news-rumor-head {
+    font-size: 0.58rem;
+    margin-bottom: 1px;
+  }
+  .news-rumor-box p {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .news-classified {
+    padding: 3px 5px;
+    font-size: 0.54rem;
+    line-height: 1.32;
+  }
+  .news-classified-head {
+    font-size: 0.53rem;
+    padding: 1px 6px;
+    margin-bottom: 1px;
+  }
+  .news-footer-bar {
+    padding-top: 2px;
+  }
+  .news-close-btn {
+    min-width: 196px;
+    padding: 5px 12px;
+    font-size: 0.68rem;
   }
   .welcome-board {
     padding: 10px 14px;
@@ -3306,20 +3639,35 @@ input[type="range"].gradient-slider::-moz-range-thumb {
 /* گوشی‌های خیلی کوچک افقی (مثل iPhone SE 667x375 و گوشی‌های 360px ارتفاع) */
 @media (max-width: 780px), (max-height: 390px) {
   .game-hud {
-    height: 40px;
+    height: 46px;
+  }
+  .hud-group {
+    gap: 4px;
   }
   .shop-sign-pill {
+    height: 34px;
     max-width: 112px;
-    font-size: 0.61rem;
-    padding: 2px 5px;
+    font-size: 0.6rem;
+    padding: 0 6px;
+    border-radius: 10px;
+    box-sizing: border-box;
+  }
+  .hud-badge {
+    height: 34px;
+    padding: 0 6px;
+    border-radius: 10px;
+    box-sizing: border-box;
   }
   .hud-city-tag {
     display: none;
   }
-  .hud-day-badge .game-icon,
-  .hud-rep-badge .game-icon {
+  .hud-day-badge .game-icon {
     width: 1.05em;
     height: 1.05em;
+  }
+  .hud-rep-badge .game-icon {
+    width: 19px;
+    height: 19px;
   }
   .hud-btn-label {
     display: none;
@@ -3328,21 +3676,50 @@ input[type="range"].gradient-slider::-moz-range-thumb {
     font-size: 0.58rem;
   }
   .hud-nav-btn {
-    padding: 3px 5px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0 5px;
+    border-radius: 10px;
+    box-sizing: border-box;
+  }
+  .hud-nav-btn.icon-only {
+    min-width: 34px;
+    height: 34px;
+    padding: 0 5px;
+  }
+  .hud-nav-btn .game-icon {
+    width: 21px;
+    height: 21px;
+  }
+  .hud-count-dot,
+  .hud-alert-dot {
+    top: -6px;
+    left: -5px;
+    font-size: 0.5rem;
+    height: 14px;
+    min-width: 15px;
+    padding: 0 3px;
   }
   .cash-pill {
-    font-size: 0.65rem;
-    padding: 2px 6px;
+    height: 34px;
+    font-size: 0.64rem;
+    padding: 0 6px;
+    border-radius: 10px;
+    box-sizing: border-box;
   }
 
   .desk-scene {
-    --console-w: 202px;
+    --console-w: 172px;
     --console-left: max(6px, env(safe-area-inset-left));
     --console-reserve: calc(var(--console-w) + var(--console-left) + 6px);
   }
   .char-zone {
-    width: 28%;
-    max-width: 148px;
+    width: 33%;
+    max-width: 185px;
+  }
+  .char-nameplate {
+    max-width: 190px;
   }
   .speech-bubble {
     font-size: 0.58rem;
@@ -3364,11 +3741,27 @@ input[type="range"].gradient-slider::-moz-range-thumb {
   }
   .offer-amount,
   .my-offer-num {
-    font-size: 0.82rem;
+    font-size: 0.78rem;
   }
   .gbtn-sm {
     padding: 3px 5px;
     font-size: 0.59rem;
+  }
+  .console-actions #btnSubmitOffer {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 7px;
+    font-size: 0.67rem;
+  }
+  .console-row-2 {
+    grid-template-columns: 1.42fr 1fr;
+    gap: 4px;
+  }
+  .console-row-2 .gbtn {
+    height: 31px;
+    min-height: 31px;
+    padding: 0 5px;
+    font-size: 0.6rem;
   }
   .shop-columns {
     grid-template-columns: 1fr;
@@ -3429,18 +3822,23 @@ input[type="range"].gradient-slider::-moz-range-thumb {
     height: 48px;
   }
   .garage-grid {
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  }
-  .news-body-grid {
-    grid-template-columns: 1.45fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
+  .garage-thumb {
+    width: 96px;
+    height: 60px;
+  }
+  .news-body-grid {
+    grid-template-columns: 1.56fr 1fr;
+    gap: 7px;
+  }
   .news-lead-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: 0.86fr 1.24fr;
     gap: 6px;
   }
   .news-photo-frame img {
-    height: 82px;
+    height: 76px;
   }
 }
 

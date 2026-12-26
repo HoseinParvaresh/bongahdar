@@ -98,6 +98,28 @@ export function pickNonRepeating(list, lastText = '') {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+export function getCustomerSpriteKey(custOrVariant) {
+  if (!custOrVariant) return '';
+  return String(
+    custOrVariant.spriteId
+    || custOrVariant.fileNamePrefix
+    || custOrVariant.id
+    || custOrVariant.archetypeId
+    || ''
+  ).trim();
+}
+
+export function filterNonRepeatingCustomers(candidates, previousKey) {
+  if (!Array.isArray(candidates) || candidates.length === 0) return [];
+  const prev = String(previousKey || '').trim();
+  if (!prev || candidates.length === 1) return candidates;
+  const filtered = candidates.filter((entry) => {
+    const key = getCustomerSpriteKey(entry?.variant || entry);
+    return key !== prev;
+  });
+  return filtered.length > 0 ? filtered : candidates;
+}
+
 export function getSliderRiskMode(customerType) {
   return customerType === 'buy' ? 'high-risky' : 'low-risky';
 }
@@ -211,6 +233,8 @@ export const CHARACTER_MOODS = ['neutral', 'happy', 'angry', 'shocked'];
 const PERSIAN_NAME_MAP = {
   ali: 'علی',
   hossein: 'حسین',
+  hosein: 'حسین',
+  hojat: 'حجت',
   hasan: 'حسن',
   reza: 'رضا',
   mohammad: 'محمد',
@@ -248,6 +272,8 @@ const PERSIAN_NAME_MAP = {
   asghar: 'اصغر',
   akbar: 'اکبر',
   ghasem: 'قاسم',
+  kazem: 'کاظم',
+  babak: 'بابک',
   jaber: 'جابر',
   jasem: 'جاسم',
   javad: 'جواد',
@@ -273,7 +299,10 @@ const PERSIAN_NAME_MAP = {
   leila: 'لیلا',
   leyla: 'لیلا',
   niloufar: 'نیلوفر',
+  niloofar: 'نیلوفر',
   nilufar: 'نیلوفر',
+  ashraf: 'اشرف',
+  mitra: 'میترا',
   parisa: 'پریسا',
   elham: 'الهام',
   negah: 'نگاه',
@@ -374,27 +403,36 @@ export function getClaimableAchievements(achievements, s) {
   return achievements.filter((ach) => !claimed.includes(ach.id) && evaluateAchievement(ach, s).unlocked);
 }
 
-export function applyStorePurchaseToState(s, product, storeId = 'bazaar', orderId = '') {
+export function applyStorePurchaseToState(s, product, storeId = 'store', orderId = '') {
   if (!s || !product) {
     return { ok: false, reason: 'اطلاعات بسته نامعتبر است.' };
   }
   if (!s.billing || typeof s.billing !== 'object') {
-    s.billing = { preferredStore: 'bazaar', starterPackPurchased: false, purchaseHistory: [] };
+    s.billing = { starterPackPurchased: false, purchasedOneTime: [], purchaseHistory: [] };
   }
-  if (product.oneTime && s.billing.starterPackPurchased) {
-    return { ok: false, reason: 'استارترپک قبلاً روی این بنگاه فعال شده است.' };
+  if (!Array.isArray(s.billing.purchasedOneTime)) {
+    s.billing.purchasedOneTime = s.billing.starterPackPurchased ? ['starter_pack'] : [];
+  }
+  if (product.oneTime && s.billing.purchasedOneTime.includes(product.id)) {
+    return { ok: false, reason: `بسته «${product.title}» قبلاً روی این بنگاه فعال شده است.` };
   }
 
-  const normalizedStore = storeId === 'myket' ? 'myket' : 'bazaar';
+  const normalizedStore = String(storeId || 'store').trim() || 'store';
   const cashAdded = Math.max(0, Math.round(Number(product.cashReward) || 0));
   s.cash = (Number(s.cash) || 0) + cashAdded;
 
-  let staffGranted = null;
-  if (product.grantStaff) {
+  const staffToGrant = [];
+  if (product.grantStaff) staffToGrant.push(product.grantStaff);
+  if (Array.isArray(product.grantStaffList)) staffToGrant.push(...product.grantStaffList);
+
+  const staffGranted = [];
+  if (staffToGrant.length > 0) {
     if (!s.staff || typeof s.staff !== 'object') s.staff = {};
-    if (!s.staff[product.grantStaff]) {
-      s.staff[product.grantStaff] = true;
-      staffGranted = product.grantStaff;
+    for (const staffId of staffToGrant) {
+      if (staffId && !s.staff[staffId]) {
+        s.staff[staffId] = true;
+        staffGranted.push(staffId);
+      }
     }
   }
 
@@ -406,10 +444,12 @@ export function applyStorePurchaseToState(s, product, storeId = 'bazaar', orderI
     s.reputation = nextRep;
   }
 
-  if (product.id === 'starter_pack' || product.oneTime) {
-    s.billing.starterPackPurchased = true;
+  if (product.oneTime) {
+    s.billing.purchasedOneTime.push(product.id);
+    if (product.id === 'starter_pack') {
+      s.billing.starterPackPurchased = true;
+    }
   }
-  s.billing.preferredStore = normalizedStore;
   if (!Array.isArray(s.billing.purchaseHistory)) s.billing.purchaseHistory = [];
   s.billing.purchaseHistory.unshift({
     id: orderId || `${normalizedStore}_${Date.now()}`,
@@ -417,7 +457,6 @@ export function applyStorePurchaseToState(s, product, storeId = 'bazaar', orderI
     title: product.title,
     storeId: normalizedStore,
     cashAdded,
-    priceToman: product.priceToman || 0,
     at: Date.now()
   });
   s.billing.purchaseHistory = s.billing.purchaseHistory.slice(0, 20);
@@ -426,7 +465,8 @@ export function applyStorePurchaseToState(s, product, storeId = 'bazaar', orderI
     ok: true,
     storeId: normalizedStore,
     cashAdded,
-    staffGranted,
+    staffGranted: staffGranted[0] || null,
+    staffGrantedList: staffGranted,
     repAdded
   };
 }
@@ -453,9 +493,12 @@ export function normalizeLoadedState(parsed) {
     ...(normalized.staff && typeof normalized.staff === 'object' ? normalized.staff : {})
   };
   const rawBilling = normalized.billing && typeof normalized.billing === 'object' ? normalized.billing : {};
+  const purchasedOneTime = Array.isArray(rawBilling.purchasedOneTime)
+    ? [...new Set(rawBilling.purchasedOneTime)]
+    : (rawBilling.starterPackPurchased ? ['starter_pack'] : []);
   normalized.billing = {
-    preferredStore: rawBilling.preferredStore === 'myket' ? 'myket' : 'bazaar',
-    starterPackPurchased: !!rawBilling.starterPackPurchased,
+    starterPackPurchased: !!rawBilling.starterPackPurchased || purchasedOneTime.includes('starter_pack'),
+    purchasedOneTime,
     purchaseHistory: Array.isArray(rawBilling.purchaseHistory) ? rawBilling.purchaseHistory : []
   };
   if (typeof normalized.hasStarted !== 'boolean') {
@@ -488,6 +531,9 @@ export function normalizeLoadedState(parsed) {
       (normalized.day || 1) > 1 ||
       ((normalized.stats.totalBuys || 0) > 0 || (normalized.stats.totalSells || 0) > 0);
     normalized.tutorialDone = !!alreadyPlayed;
+  }
+  if (typeof normalized.lastCustomerKey !== 'string') {
+    normalized.lastCustomerKey = getCustomerSpriteKey(normalized.currentCustomer);
   }
   return normalized;
 }
